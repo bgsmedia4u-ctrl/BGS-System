@@ -18,6 +18,7 @@ import {
 import { CLASS_OPTIONS } from '../api/marksService';
 import { 
   Users, 
+  UserCheck,
   UserPlus, 
   Trash2, 
   ArrowRightLeft, 

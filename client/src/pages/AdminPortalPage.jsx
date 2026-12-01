@@ -542,12 +542,12 @@ export default function AdminPortalPage() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ textAlign: 'right' }} className="admin-nav-name">
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#fff' }}>{profile?.name || 'Admin'}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>Administrator</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-main)' }}>{profile?.name || 'Admin'}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Administrator</div>
           </div>
           {avatarImg
-            ? <img src={avatarImg} alt="" style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.3)', flexShrink: 0 }} referrerPolicy="no-referrer" />
-            : <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+            ? <img src={avatarImg} alt={profile?.name || 'Admin avatar'} style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid var(--border-color)', flexShrink: 0 }} referrerPolicy="no-referrer" />
+            : <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--maroon-900)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, flexShrink: 0 }}>{initials}</div>
           }
           <button style={s.logoutBtn} onClick={handleLogout}>Sign Out</button>
         </div>

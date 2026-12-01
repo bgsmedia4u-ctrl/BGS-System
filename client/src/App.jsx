@@ -38,20 +38,39 @@ const AdminAttendanceDashboard = lazy(() => import('./pages/AdminAttendanceDashb
 function App() {
   return (
     <AuthProvider>
-      <Toaster 
+      <Toaster
         position="top-right"
         toastOptions={{
           style: {
-            background: 'var(--navy-800)',
-            color: 'var(--text-primary)',
-            border: '1px solid var(--border)',
-          }
+            background: '#FFFFFF',
+            color: 'var(--text-main)',
+            border: '1px solid var(--border-color)',
+            borderLeft: '4px solid var(--maroon-900)',
+            boxShadow: 'var(--shadow-md)',
+          },
+          success: {
+            style: {
+              background: '#FFFFFF',
+              color: 'var(--text-main)',
+              borderLeft: '4px solid var(--status-success)',
+            },
+            iconTheme: { primary: '#10B981', secondary: '#FFFFFF' },
+          },
+          error: {
+            style: {
+              background: '#FFFFFF',
+              color: 'var(--text-main)',
+              borderLeft: '4px solid var(--status-error)',
+            },
+            iconTheme: { primary: '#EF4444', secondary: '#FFFFFF' },
+          },
         }}
       />
       <PwaUpdatePrompt />
       <Suspense fallback={
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: 'var(--bg-main)' }}>
-          <div style={{ color: 'var(--text-secondary)' }}>Loading modules...</div>
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 14, height: '100vh', background: 'var(--bg-gradient-top)' }}>
+          <div className="spinner" aria-hidden="true" />
+          <div style={{ color: 'var(--text-muted)', fontWeight: 500 }}>Loading modules...</div>
         </div>
       }>
         <Routes>

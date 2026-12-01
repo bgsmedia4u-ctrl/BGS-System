@@ -127,8 +127,8 @@ export default function AdminAttendanceDashboard() {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="w-10 h-10 border-4 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+      <div className="loading-spinner" style={{ minHeight: '60vh' }}>
+        <div className="spinner" aria-label="Loading biometric attendance" />
       </div>
     );
   }
@@ -158,7 +158,7 @@ export default function AdminAttendanceDashboard() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="name" stroke="var(--text-secondary)" fontSize={12} tickLine={false} axisLine={false} />
                 <YAxis stroke="var(--text-secondary)" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip cursor={{ fill: 'var(--surface-active)' }} contentStyle={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                <Tooltip cursor={{ fill: 'var(--bg-surface-hover)' }} contentStyle={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-main)' }} />
                 <Legend iconType="circle" />
                 <Bar dataKey="Present" stackId="a" fill="#10B981" radius={[0, 0, 4, 4]} />
                 <Bar dataKey="Leave" stackId="a" fill="#F59E0B" />
@@ -187,7 +187,7 @@ export default function AdminAttendanceDashboard() {
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                  <Tooltip contentStyle={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-main)' }} />
                   <Legend verticalAlign="bottom" height={36} iconType="circle" />
                 </PieChart>
               </ResponsiveContainer>
@@ -213,7 +213,7 @@ export default function AdminAttendanceDashboard() {
                 placeholder="Search name..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full lg:w-48 pl-9 pr-4 py-2 bg-[var(--surface-active)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-primary)] focus:border-[var(--primary)] outline-none"
+                className="w-full lg:w-48 pl-9 pr-4 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-main)] focus:border-[var(--maroon-900)] outline-none"
               />
             </div>
             
@@ -221,13 +221,13 @@ export default function AdminAttendanceDashboard() {
               type="date"
               value={dateFilter}
               onChange={e => setDateFilter(e.target.value)}
-              className="px-4 py-2 bg-[var(--surface-active)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-primary)] focus:border-[var(--primary)] outline-none"
+              className="px-4 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-main)] focus:border-[var(--maroon-900)] outline-none"
             />
             
             <select 
               value={deptFilter}
               onChange={e => setDeptFilter(e.target.value)}
-              className="px-4 py-2 bg-[var(--surface-active)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-primary)] focus:border-[var(--primary)] outline-none appearance-none"
+              className="px-4 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-main)] focus:border-[var(--maroon-900)] outline-none appearance-none"
             >
               {departments.map(d => <option key={d} value={d}>{d === 'All' ? 'All Depts' : d}</option>)}
             </select>
@@ -235,7 +235,7 @@ export default function AdminAttendanceDashboard() {
             <select 
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="px-4 py-2 bg-[var(--surface-active)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-primary)] focus:border-[var(--primary)] outline-none appearance-none"
+              className="px-4 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-main)] focus:border-[var(--maroon-900)] outline-none appearance-none"
             >
               <option value="All">All Status</option>
               <option value="Present">Present</option>
@@ -248,7 +248,7 @@ export default function AdminAttendanceDashboard() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[var(--surface-hover)] text-[var(--text-secondary)] text-sm tracking-wider">
+              <tr className="bg-[var(--bg-surface-hover)] text-[var(--text-muted)] text-sm tracking-wider">
                 <th className="p-4 font-medium">Teacher</th>
                 <th className="p-4 font-medium">Department</th>
                 <th className="p-4 font-medium">Date</th>
@@ -265,7 +265,7 @@ export default function AdminAttendanceDashboard() {
                     key={row.id}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    className="hover:bg-[var(--surface-active)] text-[var(--text-primary)]"
+                    className="hover:bg-[var(--bg-surface-hover)] text-[var(--text-main)]"
                   >
                     <td className="p-4">
                       <div className="font-medium">{row.profiles?.name || row.staff_name || 'Unknown Staff'}</div>

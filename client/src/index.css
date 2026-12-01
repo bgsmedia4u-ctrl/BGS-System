@@ -1,7 +1,7 @@
-/* â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• 
-   BGS Teachers Portal â€” Design System
-   Navy & Gold institutional branding
-   â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â• â•  */
+/* ============================================================================
+   BGS PU College Sidlaghatta -- Design System
+   Maroon, Cream & Gold Institutional Palette
+   ============================================================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
@@ -9,30 +9,35 @@
 @tailwind components;
 @tailwind utilities;
 
-/* â”€â”€â”€ CSS Custom Properties â”€â”€â”€ */
+/* --- CSS Custom Properties --- */
 :root {
   /* Warm SaaS Base Colors */
   --bg-gradient-top: #FCFBE8; /* Light Cream */
-  --bg-gradient-bottom: #FCFBE8; 
-  
+  --bg-gradient-bottom: #FCFBE8;
+  --bg-app: var(--bg-gradient-top);
+  --bg-main: var(--bg-surface);
+
   --bg-surface: #FFFFFF;
   --bg-surface-hover: #FAFAFA;
+  --surface-active: var(--bg-surface-hover);
+  --surface-hover: var(--bg-surface-hover);
   --border-color: #F0E6D2; /* Soft gold/tan border */
-  
+
   /* Text Colors - Rich Dark Brown Theme */
   --text-main: #3F2314; /* Deep Rich Dark Brown */
   --text-muted: #5E3A24; /* Warm Muted Brown */
+  --text-tertiary: #78533A;
   --text-inverse: #FFFFFF;
   --text-dark-brown: #3F2314;
   --text-heading: #2B170D; /* Extra Dark Espresso Brown for Headings */
-  
+
   /* Accent Gradients (Amber to Orange) */
   --accent-light: #FFB84D;
   --accent-dark: #FF7A3D;
   --accent: #F97316; /* Tailwind Orange 500 equivalent */
-  --accent-hover: #EA580C; 
+  --accent-hover: #EA580C;
   --accent-glow: rgba(249, 115, 22, 0.25);
-  
+
   /* Status Colors */
   --status-success: #10B981;
   --status-success-bg: rgba(16, 185, 129, 0.1);
@@ -51,26 +56,32 @@
   --status-info-text: #1E40AF;
 
   /* Legacy Aliases mapping to new system */
-  --bg-primary: var(--bg-gradient-top); 
+  --bg-primary: var(--bg-gradient-top);
   --bg-secondary: var(--bg-surface-hover);
   --bg-card: var(--bg-surface);
   --bg-card-hover: var(--bg-surface-hover);
   --bg-input: var(--bg-surface);
   --bg-input-focus: var(--bg-surface);
-  
-  /* Replace Navy with Maroon for global compatibility */
+
+  /* Maroon primary brand scale + legacy navy compatibility aliases */
   --maroon-900: #731313;
+  --maroon-800: #8D1B1B;
+  --maroon-700: #A52828;
+  --primary: var(--maroon-900);
   --navy-950: #3E0000;
   --navy-900: #731313; /* Primary Sidebar Color */
-  --navy-800: #93001A;
-  --navy-700: #B71C1C;
-  --navy-600: #D32F2F;
-  --navy-500: #F44336;
+  --navy-800: #8D1B1B;
+  --navy-700: #731313;
+  --navy-600: #93001A;
+  --navy-500: #8D1B1B;
   --navy-400: #D1D5DB;
   --navy-300: #E5E7EB;
-  
-  --gold-500: #F97316;
-  
+
+  --gold-300: #FDE68A;
+  --gold-500: #D97706;
+  --gold-600: #B45309;
+  --color-gold-500: var(--gold-500);
+
   --text-primary: var(--text-main);
   --text-secondary: var(--text-muted);
 
@@ -111,7 +122,7 @@
   --header-height: 80px;
 }
 
-/* â”€â”€â”€ Reset & Base â”€â”€â”€ */
+/* --- Reset & Base --- */
 *, *::before, *::after {
   margin: 0;
   padding: 0;
@@ -171,23 +182,23 @@ img {
   display: block;
 }
 
-/* â”€â”€â”€ Scrollbar â”€â”€â”€ */
+/* --- Scrollbar --- */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--navy-500);
+  background: rgba(115, 19, 19, 0.24);
   border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--navy-400);
+  background: rgba(115, 19, 19, 0.42);
 }
 
-/* â”€â”€â”€ Layout â”€â”€â”€ */
+/* --- Layout --- */
 
 .top-nav {
   position: sticky;
@@ -290,13 +301,13 @@ img {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, var(--navy-500), var(--navy-600));
+  background: linear-gradient(135deg, var(--maroon-900), var(--maroon-800));
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
   font-size: 14px;
-  color: var(--text-primary);
+  color: var(--text-inverse);
   flex-shrink: 0;
 }
 
@@ -320,7 +331,7 @@ img {
   text-transform: capitalize;
 }
 
-/* â”€â”€â”€ Main Content â”€â”€â”€ */
+/* --- Main Content --- */
 
 .page-header {
   padding: 12px 0 24px 0;
@@ -344,7 +355,7 @@ img {
   flex: 1;
 }
 
-/* â”€â”€â”€ Cards â”€â”€â”€ */
+/* --- Cards --- */
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -380,7 +391,7 @@ img {
   color: var(--text-secondary);
 }
 
-/* â”€â”€â”€ Stat Cards â”€â”€â”€ */
+/* --- Stat Cards --- */
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -443,7 +454,7 @@ img {
   color: var(--text-secondary);
 }
 
-/* â”€â”€â”€ Buttons â”€â”€â”€ */
+/* --- Buttons --- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -468,14 +479,15 @@ img {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--navy-600), var(--navy-500));
-  color: var(--gold-500);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(135deg, var(--maroon-900), var(--maroon-800));
+  color: var(--text-inverse);
+  box-shadow: 0 2px 8px rgba(115, 19, 19, 0.24);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--navy-500), var(--navy-400));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(135deg, var(--maroon-800), var(--maroon-700));
+  color: var(--text-inverse);
+  box-shadow: 0 4px 16px rgba(115, 19, 19, 0.34);
   transform: translateY(-1px);
 }
 
@@ -549,7 +561,7 @@ img {
   box-shadow: 0 4px 12px rgba(37, 211, 102, 0.3);
 }
 
-/* â”€â”€â”€ Form Elements â”€â”€â”€ */
+/* --- Form Elements --- */
 .form-group {
   margin-bottom: 20px;
 }
@@ -642,7 +654,7 @@ img {
   gap: 16px;
 }
 
-/* â”€â”€â”€ Tables â”€â”€â”€ */
+/* --- Tables --- */
 .table-container {
   overflow-x: auto;
   border-radius: var(--radius-lg);
@@ -691,7 +703,7 @@ img {
   border-bottom: none;
 }
 
-/* â”€â”€â”€ Badges â”€â”€â”€ */
+/* --- Badges --- */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -727,7 +739,7 @@ img {
   border: 1px solid var(--gold-500);
 }
 
-/* â”€â”€â”€ Tabs â”€â”€â”€ */
+/* --- Tabs --- */
 .tabs {
   display: flex;
   gap: 4px;
@@ -759,7 +771,7 @@ img {
   border-bottom-color: var(--gold-500);
 }
 
-/* â”€â”€â”€ Dynamic Form Rows â”€â”€â”€ */
+/* --- Dynamic Form Rows --- */
 .dynamic-rows {
   display: flex;
   flex-direction: column;
@@ -812,33 +824,65 @@ img {
   background: rgba(201, 168, 76, 0.05);
 }
 
-/* â”€â”€â”€ Loading â”€â”€â”€ */
+/* --- Loading & Professional Orbital Animation --- */
 .loading-spinner {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px;
+  gap: 14px;
+  padding: 60px 24px;
 }
 
 .spinner {
-  width: 120px;
-  height: 120px;
-  background-image: url('/slow-network.jpg');
-  background-size: contain;
-  background-repeat: no-repeat;
-  background-position: center;
+  position: relative;
+  width: 44px;
+  height: 44px;
   margin: 0 auto;
-  animation: pulse 1.5s ease-in-out infinite;
-  border-radius: 12px;
+  border-radius: 50%;
+  border: 3px solid rgba(115, 19, 19, 0.14);
+  border-top-color: var(--maroon-900);
+  border-right-color: var(--accent);
+  animation: bgsSpin 0.85s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
 }
 
-@keyframes pulse {
-  0% { transform: scale(0.98); opacity: 0.85; }
-  50% { transform: scale(1.02); opacity: 1; }
-  100% { transform: scale(0.98); opacity: 0.85; }
+.spinner::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-bottom-color: var(--maroon-700);
+  animation: bgsSpinReverse 1.2s linear infinite;
 }
 
-/* â”€â”€â”€ Empty State â”€â”€â”€ */
+@keyframes bgsSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bgsSpinReverse {
+  to { transform: rotate(-360deg); }
+}
+
+.glass-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+
+@keyframes shimmerSlide {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #F3EEE2 25%, #FAF7EE 50%, #F3EEE2 75%);
+  background-size: 200% 100%;
+  animation: shimmerSlide 1.4s ease-in-out infinite;
+  border-radius: var(--radius-sm);
+}
+
+/* --- Empty State --- */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -869,7 +913,7 @@ img {
   max-width: 400px;
 }
 
-/* â”€â”€â”€ Login Page â”€â”€â”€ */
+/* --- Login Page --- */
 .login-page {
   min-height: 100vh;
   display: flex;
@@ -998,7 +1042,7 @@ img {
   height: 20px;
 }
 
-/* â”€â”€â”€ Week Selector â”€â”€â”€ */
+/* --- Week Selector --- */
 .week-selector {
   display: flex;
   align-items: center;
@@ -1009,7 +1053,7 @@ img {
   min-width: 220px;
 }
 
-/* â”€â”€â”€ Animations â”€â”€â”€ */
+/* --- Animations --- */
 @keyframes slideIn {
   from {
     opacity: 0;
@@ -1034,7 +1078,7 @@ img {
   animation: slideIn 0.3s ease;
 }
 
-/* â”€â”€â”€ Progress Bar â”€â”€â”€ */
+/* --- Progress Bar --- */
 .progress-bar {
   width: 100%;
   height: 6px;
@@ -1050,12 +1094,12 @@ img {
   transition: width var(--transition-slow);
 }
 
-/* â”€â”€â”€ Toast overrides â”€â”€â”€ */
+/* --- Toast overrides --- */
 .go4109123758 {
   font-family: var(--font) !important;
 }
 
-/* â”€â”€â”€ Mobile Overlay â”€â”€â”€ */
+/* --- Mobile Overlay --- */
 .sidebar-overlay {
   display: none;
   position: fixed;
@@ -1068,7 +1112,7 @@ img {
   display: none;
 }
 
-/* â”€â”€â”€ Responsive â”€â”€â”€ */
+/* --- Responsive --- */
 @media (max-width: 1024px) {
   body, html {
     font-size: 16px;
@@ -1148,7 +1192,7 @@ img {
   }
 }
 
-/* â”€â”€â”€ Phone Input Modal â”€â”€â”€ */
+/* --- Phone Input Modal --- */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1190,7 +1234,7 @@ img {
   margin-top: 20px;
 }
 
-/* â”€â”€â”€ Report History â”€â”€â”€ */
+/* --- Report History --- */
 .report-list {
   display: flex;
   flex-direction: column;
@@ -1240,7 +1284,7 @@ img {
   gap: 12px;
 }
 
-/* â”€â”€â”€ Teacher Row (Admin) â”€â”€â”€ */
+/* --- Teacher Row (Admin) --- */
 .teacher-grid {
   display: flex;
   flex-direction: column;
@@ -1290,7 +1334,7 @@ img {
   gap: 8px;
 }
 
-/* â”€â”€â”€ Section divider for form â”€â”€â”€ */
+/* --- Section divider for form --- */
 .section-divider {
   display: flex;
   align-items: center;
@@ -1313,7 +1357,7 @@ img {
   white-space: nowrap;
 }
 
-/* â”€â”€â”€ Marks Entry Module â”€â”€â”€ */
+/* --- Marks Entry Module --- */
 .marks-entry-container {
   overflow-x: auto;
   padding: 0;
@@ -1425,7 +1469,7 @@ img {
   }
 }
 
-/* â”€â”€â”€ Attendance Module â”€â”€â”€ */
+/* --- Attendance Module --- */
 .attendance-stats-bar {
   display: flex;
   gap: 12px;
@@ -1596,7 +1640,7 @@ img {
   }
 }
 
-/* â”€â”€â”€ Mobile Responsiveness Enhancements â”€â”€â”€ */
+/* --- Mobile Responsiveness Enhancements --- */
 
 /* Horizontally scrollable table container */
 .table-responsive {
@@ -1614,7 +1658,7 @@ img {
   margin: 5vh auto !important;
 }
 
-/* â”€â”€ Small screens (phones, â‰¤640px) â”€â”€ */
+/* --- Small screens (phones, <=640px) --- */
 @media (max-width: 640px) {
   /* Reduce page padding on mobile */
   .page-body {

@@ -563,8 +563,9 @@ export default function AdminPortalPage() {
             {/* Controls */}
             <div className="card" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 20 }}>
               <div style={{ flex: 1, minWidth: 160 }}>
-                <div style={s.label}>Monitoring Week</div>
+                <label htmlFor="admin-monitor-week" style={{ ...s.label, display: 'block' }}>Monitoring Week</label>
                 <input
+                  id="admin-monitor-week"
                   type="date"
                   className="input"
                   value={selectedDate}
@@ -579,8 +580,8 @@ export default function AdminPortalPage() {
                 </div>
               </div>
               <div style={{ flex: 3, minWidth: 220 }}>
-                <div style={s.label}>Search Teachers</div>
-                <input type="text" className="input" placeholder="Name or email..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+                <label htmlFor="admin-monitor-search" style={{ ...s.label, display: 'block' }}>Search Teachers</label>
+                <input id="admin-monitor-search" type="text" className="input" placeholder="Name or email..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
               </div>
             </div>
 

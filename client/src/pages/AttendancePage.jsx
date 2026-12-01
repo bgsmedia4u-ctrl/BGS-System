@@ -628,8 +628,9 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
       
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div>
-          <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Attendance Date</label>
+          <label htmlFor="att-batch-date" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Attendance Date</label>
           <input 
+            id="att-batch-date"
             type="date" 
             style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.92rem' }} 
             value={date} 
@@ -639,8 +640,9 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Stream</label>
+            <label htmlFor="att-batch-stream" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Stream</label>
             <select 
+              id="att-batch-stream"
               style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.92rem' }} 
               value={stream} 
               onChange={e => setStream(e.target.value)}
@@ -651,8 +653,9 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
           </div>
           
           <div>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Year</label>
+            <label htmlFor="att-batch-year" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Year</label>
             <select 
+              id="att-batch-year"
               style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.92rem' }} 
               value={year} 
               onChange={e => setYear(e.target.value)}
@@ -664,8 +667,9 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Class / Section</label>
+          <label htmlFor="att-batch-class" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Class / Section</label>
           <select 
+            id="att-batch-class"
             style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.92rem' }} 
             value={cls} 
             onChange={e => setCls(e.target.value)}

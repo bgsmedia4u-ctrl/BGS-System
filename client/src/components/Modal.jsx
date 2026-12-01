@@ -58,9 +58,11 @@ export function Modal({
       }
 
       if (e.key === 'Tab' && panelRef.current) {
-        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-          (el) => el.offsetParent !== null || el === document.activeElement
-        );
+        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+          if (el.closest('[hidden]') || el.getAttribute('aria-hidden') === 'true') return false;
+          const style = window.getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
         if (focusables.length === 0) {
           e.preventDefault();
           return;

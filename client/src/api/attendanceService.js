@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { normalizeClassName, getClassId } from './classService';
 import { getCurrentAcademicYearId } from './academicYearService';
+import { getNextAttendanceStatus, normalizeAttendanceStatus } from '../utils/attendanceUtils';
 
 export async function getAttendanceSession(stream, year, cls, date, academicYearId = null) {
   const canonicalClass = normalizeClassName(cls) || cls;
@@ -37,7 +38,7 @@ export async function getAttendanceRecords(sessionId) {
 export async function getAllAttendanceSessions(limit = 100) {
   const { data, error } = await supabase
     .from('attendance_sessions')
-    .select('*, attendance_records(id, student_id, is_absent, remarks)')
+    .select('*, attendance_records(id, student_id, status, is_absent, source, remarks)')
     .order('date', { ascending: false })
     .limit(limit);
 
@@ -72,7 +73,7 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
   if (!session) {
     const classId = await getClassId(stream, year, canonicalClass);
     const insertPayload = {
-      stream, year, class: canonicalClass, date, created_by: userId
+      stream, year, class: canonicalClass, date, source: 'teacher', created_by: userId
     };
     if (classId) insertPayload.class_id = classId;
     if (effectiveAyId) insertPayload.academic_year_id = effectiveAyId;
@@ -97,13 +98,20 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
     }
   }
 
-  // 2. Prepare records
-  const recordsToInsert = records.map(r => ({
-    session_id: session.id,
-    student_id: r.student_id,
-    is_absent: r.is_absent,
-    remarks: r.remarks || null
-  }));
+  // 2. Prepare records (Present / Absent / Leave with teacher source)
+  const recordsToInsert = records.map(r => {
+    const status = r.status
+      ? normalizeAttendanceStatus(r.status)
+      : (r.is_absent ? 'Absent' : 'Present');
+    return {
+      session_id: session.id,
+      student_id: r.student_id,
+      status,
+      is_absent: status === 'Absent',
+      source: r.source || 'teacher',
+      remarks: r.remarks || null
+    };
+  });
 
   if (recordsToInsert.length > 0) {
     const { error: upsertErr } = await supabase
@@ -128,10 +136,15 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
   return session;
 }
 
-export async function toggleAttendanceRecord(recordId, currentIsAbsent) {
+export async function toggleAttendanceRecord(recordId, currentStatusOrIsAbsent) {
+  const currentStatus = typeof currentStatusOrIsAbsent === 'boolean'
+    ? (currentStatusOrIsAbsent ? 'Absent' : 'Present')
+    : normalizeAttendanceStatus(currentStatusOrIsAbsent);
+  const nextStatus = getNextAttendanceStatus(currentStatus);
+
   const { data, error } = await supabase
     .from('attendance_records')
-    .update({ is_absent: !currentIsAbsent })
+    .update({ status: nextStatus, is_absent: nextStatus === 'Absent' })
     .eq('id', recordId)
     .select('*, attendance_sessions(*)')
     .single();
@@ -140,10 +153,17 @@ export async function toggleAttendanceRecord(recordId, currentIsAbsent) {
   return data;
 }
 
-export async function setStudentAttendanceStatus(sessionId, studentId, isAbsent) {
+export async function setStudentAttendanceStatus(sessionId, studentId, statusOrIsAbsent) {
+  const status = typeof statusOrIsAbsent === 'boolean'
+    ? (statusOrIsAbsent ? 'Absent' : 'Present')
+    : normalizeAttendanceStatus(statusOrIsAbsent);
+
   const { data, error } = await supabase
     .from('attendance_records')
-    .upsert({ session_id: sessionId, student_id: studentId, is_absent: isAbsent }, { onConflict: 'session_id,student_id' })
+    .upsert(
+      { session_id: sessionId, student_id: studentId, status, is_absent: status === 'Absent', source: 'teacher' },
+      { onConflict: 'session_id,student_id' }
+    )
     .select('*, attendance_sessions(*)')
     .single();
 

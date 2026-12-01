@@ -10,6 +10,7 @@ import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEd
 import NotifyTeacherModal from '../components/NotifyTeacherModal';
 import { getWeekStart, formatDateISO, formatWeekLabel } from '../utils/week';
 import { formatTopics } from '../utils/formatters';
+import { calculateAttendanceStats } from '../utils/attendanceUtils';
 
 
 /* ── Shared style helpers ── */
@@ -434,7 +435,7 @@ export default function AdminPortalPage() {
     try {
       const { data, error } = await supabase
         .from('attendance_sessions')
-        .select('*, attendance_records(id, student_id, is_absent)')
+        .select('*, attendance_records(id, student_id, status, is_absent, source)')
         .order('date', { ascending: false })
         .limit(100);
       if (error) throw error;
@@ -1059,6 +1060,7 @@ export default function AdminPortalPage() {
                         <th style={s.th}>Total</th>
                         <th style={s.th}>Present</th>
                         <th style={s.th}>Absent</th>
+                        <th style={s.th}>Leave</th>
                         <th style={s.th}>%</th>
                         <th style={{...s.th, textAlign: 'right'}}>Action</th>
                       </tr>
@@ -1067,9 +1069,8 @@ export default function AdminPortalPage() {
                       {filtered.map(ses => {
                         const records = ses.attendance_records || [];
                         const totalStudents = records.length;
-                        const absentCount = records.filter(r => r.is_absent).length;
-                        const presentCount = totalStudents - absentCount;
-                        const pct = totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : 0;
+                        const stats = calculateAttendanceStats(records);
+                        const pct = stats.percentage;
                         return (
                           <tr key={ses.id}>
                             <td style={s.td}>{ses.date}</td>
@@ -1077,12 +1078,13 @@ export default function AdminPortalPage() {
                             <td style={s.td}>{ses.year}</td>
                             <td style={s.td}><strong>{ses.class}</strong></td>
                             <td style={s.td}>{totalStudents}</td>
-                            <td style={{...s.td, color: 'var(--status-success)', fontWeight: 600}}>{presentCount}</td>
-                            <td style={{...s.td, color: 'var(--status-error)', fontWeight: 600}}>{absentCount}</td>
+                            <td style={{...s.td, color: 'var(--status-success)', fontWeight: 600}}>{stats.presentCount}</td>
+                            <td style={{...s.td, color: 'var(--status-error)', fontWeight: 600}}>{stats.absentCount}</td>
+                            <td style={{...s.td, color: '#B45309', fontWeight: 600}}>{stats.leaveCount}</td>
                             <td style={s.td}>
                               <span style={{
-                                ...s.badge(pct >= 75 ? 'submitted' : pct >= 50 ? 'draft' : 'missing'),
-                              }}>{pct}%</span>
+                                ...s.badge(pct === null ? 'draft' : pct >= 75 ? 'submitted' : pct >= 50 ? 'draft' : 'missing'),
+                              }}>{stats.displayPercentage}</span>
                             </td>
                             <td style={{...s.td, textAlign: 'right'}}>
                               <button

@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { normalizeClassName } from './classService';
 import { getCurrentAcademicYearId } from './academicYearService';
+import { calculateAttendanceStats, normalizeAttendanceStatus } from '../utils/attendanceUtils';
 
 /**
  * Calculates analytics for a specific batch (stream, year, class, academicYearId)
@@ -49,7 +50,7 @@ export async function getStudentAnalytics(stream, year, cls, academicYearId = nu
   // 2. Fetch attendance records (scoped by academic_year_id when selected)
   const { data: rawAttendance, error: attErr } = await supabase
     .from('attendance_records')
-    .select('student_id, is_absent, attendance_sessions(academic_year_id)')
+    .select('student_id, status, is_absent, attendance_sessions(academic_year_id)')
     .in('student_id', studentIds);
 
   if (attErr) throw attErr;
@@ -80,17 +81,18 @@ export async function getStudentAnalytics(stream, year, cls, academicYearId = nu
       ...s,
       totalClasses: 0,
       absentClasses: 0,
-      attendancePercent: 0,
+      leaveClasses: 0,
+      attendanceRecords: [],
+      attendancePercent: null,
       tests: []
     };
   });
 
-  // Attendance Aggregation
+  // Attendance Aggregation (Leave excluded from denominator)
   attendance.forEach(record => {
     const s = studentMap[record.student_id];
     if (s) {
-      s.totalClasses++;
-      if (record.is_absent) s.absentClasses++;
+      s.attendanceRecords.push(record);
     }
   });
 
@@ -99,9 +101,13 @@ export async function getStudentAnalytics(stream, year, cls, academicYearId = nu
   let studentsCount = 0;
 
   Object.values(studentMap).forEach(s => {
-    if (s.totalClasses > 0) {
-      s.attendancePercent = Math.round(((s.totalClasses - s.absentClasses) / s.totalClasses) * 100);
-      totalAttendanceSum += s.attendancePercent;
+    const stats = calculateAttendanceStats(s.attendanceRecords);
+    s.totalClasses = stats.totalCounted;
+    s.absentClasses = stats.absentCount;
+    s.leaveClasses = stats.leaveCount;
+    s.attendancePercent = stats.percentage;
+    if (stats.hasData) {
+      totalAttendanceSum += stats.percentage;
       studentsCount++;
     }
   });
@@ -169,7 +175,7 @@ export async function getStudentAnalytics(stream, year, cls, academicYearId = nu
   });
 
   return {
-    overallAttendance: studentsCount > 0 ? Math.round(totalAttendanceSum / studentsCount) : 0,
+    overallAttendance: studentsCount > 0 ? Math.round(totalAttendanceSum / studentsCount) : null,
     subjectData,
     studentsOfConcern
   };
@@ -246,7 +252,7 @@ export async function getIrregularStudents(threshold = 75, academicYearId = null
 
   const { data: rawAttendance, error: attErr } = await supabase
     .from('attendance_records')
-    .select('student_id, is_absent, attendance_sessions(academic_year_id)')
+    .select('student_id, status, is_absent, attendance_sessions(academic_year_id)')
     .in('student_id', studentIds);
 
   if (attErr) throw attErr;
@@ -256,23 +262,25 @@ export async function getIrregularStudents(threshold = 75, academicYearId = null
 
   const attMap = {};
   students.forEach(s => {
-    attMap[s.id] = { ...s, totalClasses: 0, absentClasses: 0, attendancePercent: 0 };
+    attMap[s.id] = { ...s, totalClasses: 0, absentClasses: 0, leaveClasses: 0, records: [], attendancePercent: null };
   });
 
   (attendance || []).forEach(rec => {
     const s = attMap[rec.student_id];
-    if (s) {
-      s.totalClasses++;
-      if (rec.is_absent) s.absentClasses++;
-    }
+    if (s) s.records.push(rec);
   });
 
   return Object.values(attMap)
-    .filter(s => s.totalClasses > 0)
-    .map(s => ({
-      ...s,
-      attendancePercent: Math.round(((s.totalClasses - s.absentClasses) / s.totalClasses) * 100)
-    }))
-    .filter(s => s.attendancePercent < threshold)
+    .map(s => {
+      const stats = calculateAttendanceStats(s.records);
+      return {
+        ...s,
+        totalClasses: stats.totalCounted,
+        absentClasses: stats.absentCount,
+        leaveClasses: stats.leaveCount,
+        attendancePercent: stats.percentage
+      };
+    })
+    .filter(s => s.totalClasses > 0 && s.attendancePercent !== null && s.attendancePercent < threshold)
     .sort((a, b) => a.attendancePercent - b.attendancePercent);
 }

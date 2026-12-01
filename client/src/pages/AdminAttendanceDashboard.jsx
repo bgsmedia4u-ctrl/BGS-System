@@ -57,13 +57,16 @@ export default function AdminAttendanceDashboard() {
   const metrics = useMemo(() => {
     const total = todayRecords.length;
     const present = todayRecords.filter(r => r.status === 'Present').length;
-    const late = todayRecords.filter(r => r.status === 'Late').length;
+    const leave = todayRecords.filter(r => r.status === 'Leave').length;
     const absent = todayRecords.filter(r => r.status === 'Absent').length;
+    const lateArrivals = todayRecords.filter(r => (r.late_minutes || 0) > 0).length;
+    const counted = present + absent;
     
     return {
       total,
-      presentPct: total ? Math.round(((present + late) / total) * 100) : 0,
-      late,
+      presentPct: counted > 0 ? Math.round((present / counted) * 100) : null,
+      leave,
+      lateArrivals,
       absent
     };
   }, [todayRecords]);
@@ -72,12 +75,13 @@ export default function AdminAttendanceDashboard() {
     // Group by date for the last 7 days
     const grouped = {};
     for (let i = 6; i >= 0; i--) {
-      grouped[format(subDays(new Date(), i), 'yyyy-MM-dd')] = { Present: 0, Late: 0, Absent: 0 };
+      grouped[format(subDays(new Date(), i), 'yyyy-MM-dd')] = { Present: 0, Leave: 0, Absent: 0 };
     }
     
     records.forEach(r => {
       if (grouped[r.date]) {
-        grouped[r.date][r.status] = (grouped[r.date][r.status] || 0) + 1;
+        const normalizedStatus = r.status === 'Leave' ? 'Leave' : r.status === 'Absent' ? 'Absent' : 'Present';
+        grouped[r.date][normalizedStatus] = (grouped[r.date][normalizedStatus] || 0) + 1;
       }
     });
 
@@ -132,15 +136,15 @@ export default function AdminAttendanceDashboard() {
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-[var(--text-primary)]">Biometric Attendance</h1>
-        <p className="text-[var(--text-secondary)] mt-1">Analytics and logs for staff attendance.</p>
+        <h1 className="text-3xl font-bold text-[var(--text-primary)]">Staff Biometric Attendance</h1>
+        <p className="text-[var(--text-secondary)] mt-1">Source: Biometric (staff check-in logs). Student attendance uses teacher roster as source of truth.</p>
       </div>
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <MetricCard title="Total Tracked Today" value={metrics.total} icon={<Users size={24} />} color="text-blue-500" bg="bg-blue-500/10" onClick={() => handleCardClick('All')} />
-        <MetricCard title="Present / Late" value={`${metrics.presentPct}%`} icon={<UserCheck size={24} />} color="text-green-500" bg="bg-green-500/10" onClick={() => handleCardClick('Present')} />
-        <MetricCard title="Late Arrivals" value={metrics.late} icon={<Clock size={24} />} color="text-yellow-500" bg="bg-yellow-500/10" onClick={() => handleCardClick('Late')} />
+        <MetricCard title="Present Rate" value={metrics.presentPct === null ? 'No data' : `${metrics.presentPct}%`} icon={<UserCheck size={24} />} color="text-green-500" bg="bg-green-500/10" onClick={() => handleCardClick('Present')} />
+        <MetricCard title="On Leave" value={metrics.leave} icon={<Clock size={24} />} color="text-yellow-500" bg="bg-yellow-500/10" onClick={() => handleCardClick('Leave')} />
         <MetricCard title="Absent" value={metrics.absent} icon={<UserX size={24} />} color="text-red-500" bg="bg-red-500/10" onClick={() => handleCardClick('Absent')} />
       </div>
 
@@ -157,7 +161,7 @@ export default function AdminAttendanceDashboard() {
                 <Tooltip cursor={{ fill: 'var(--surface-active)' }} contentStyle={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
                 <Legend iconType="circle" />
                 <Bar dataKey="Present" stackId="a" fill="#10B981" radius={[0, 0, 4, 4]} />
-                <Bar dataKey="Late" stackId="a" fill="#F59E0B" />
+                <Bar dataKey="Leave" stackId="a" fill="#F59E0B" />
                 <Bar dataKey="Absent" stackId="a" fill="#EF4444" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -235,7 +239,7 @@ export default function AdminAttendanceDashboard() {
             >
               <option value="All">All Status</option>
               <option value="Present">Present</option>
-              <option value="Late">Late</option>
+              <option value="Leave">Leave</option>
               <option value="Absent">Absent</option>
             </select>
           </div>
@@ -275,10 +279,10 @@ export default function AdminAttendanceDashboard() {
                     <td className="p-4">
                       <span className={`px-2 py-1 rounded text-xs font-medium ${
                         row.status === 'Present' ? 'bg-green-500/10 text-green-500' :
-                        row.status === 'Late' ? 'bg-yellow-500/10 text-yellow-500' :
+                        row.status === 'Leave' ? 'bg-yellow-500/10 text-yellow-500' :
                         'bg-red-500/10 text-red-500'
                       }`}>
-                        {row.status}
+                        {row.status === 'Late' ? 'Present' : row.status}
                       </span>
                     </td>
                   </motion.tr>

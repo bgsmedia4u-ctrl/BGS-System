@@ -347,6 +347,7 @@ CREATE TABLE public.attendance_sessions (
     class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     date DATE NOT NULL,
+    source TEXT NOT NULL DEFAULT 'teacher' CHECK (source IN ('teacher', 'biometric')),
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
@@ -357,12 +358,43 @@ CREATE TABLE public.attendance_records (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     session_id UUID REFERENCES public.attendance_sessions(id) ON DELETE CASCADE,
     student_id UUID REFERENCES public.students(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'Present' CHECK (status IN ('Present', 'Absent', 'Leave')),
     is_absent BOOLEAN DEFAULT FALSE,
+    source TEXT NOT NULL DEFAULT 'teacher' CHECK (source IN ('teacher', 'biometric')),
     remarks TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
     UNIQUE(session_id, student_id)
 );
+
+CREATE OR REPLACE FUNCTION public.sync_attendance_record_status()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status IS NULL THEN
+            NEW.status := CASE WHEN COALESCE(NEW.is_absent, false) THEN 'Absent' ELSE 'Present' END;
+        ELSIF NEW.status = 'Late' THEN
+            NEW.status := 'Present';
+        END IF;
+        NEW.is_absent := (NEW.status = 'Absent');
+    ELSE
+        IF NEW.status IS DISTINCT FROM OLD.status THEN
+            IF NEW.status = 'Late' THEN
+                NEW.status := 'Present';
+            END IF;
+            NEW.is_absent := (NEW.status = 'Absent');
+        ELSIF NEW.is_absent IS DISTINCT FROM OLD.is_absent THEN
+            NEW.status := CASE WHEN COALESCE(NEW.is_absent, false) THEN 'Absent' ELSE 'Present' END;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_attendance_records_sync_status
+BEFORE INSERT OR UPDATE ON public.attendance_records
+FOR EACH ROW
+EXECUTE FUNCTION public.sync_attendance_record_status();
 
 
 -- ═══════════════════════════════════════════════════

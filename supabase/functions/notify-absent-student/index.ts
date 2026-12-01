@@ -66,12 +66,12 @@ serve(async (req) => {
 
     const sessionIds = sessions.map((s) => s.id);
 
-    // 3. Query absent attendance_records
+    // 3. Query absent attendance_records (ONLY status = 'Absent', NEVER 'Leave')
     const { data: absentRecords, error: recError } = await supabase
       .from('attendance_records')
-      .select('student_id')
+      .select('student_id, status')
       .in('session_id', sessionIds)
-      .eq('is_absent', true);
+      .eq('status', 'Absent');
 
     if (recError || !absentRecords || absentRecords.length === 0) {
       return new Response(JSON.stringify({ message: `No absent students recorded for ${targetDate}` }), {

@@ -1,9 +1,11 @@
 import React from 'react';
 
 export default function GaugeCard({ title, value, max = 100, color = 'var(--accent)', icon: Icon }) {
+  const hasValue = value !== null && value !== undefined;
+  const numericValue = hasValue ? value : 0;
   const radius = 36;
   const circumference = 2 * Math.PI * radius;
-  const percentage = Math.min(Math.max(value / max, 0), 1);
+  const percentage = Math.min(Math.max(numericValue / max, 0), 1);
   const strokeDashoffset = circumference - percentage * circumference;
 
   return (
@@ -43,14 +45,14 @@ export default function GaugeCard({ title, value, max = 100, color = 'var(--acce
           justifyContent: 'center',
           color: color
         }}>
-          {Icon ? <Icon size={24} /> : <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{Math.round(percentage * 100)}%</span>}
+          {Icon ? <Icon size={24} /> : <span style={{ fontSize: hasValue ? 16 : 11, fontWeight: 700, color: 'var(--text-primary)' }}>{hasValue ? `${Math.round(percentage * 100)}%` : 'No data'}</span>}
         </div>
       </div>
       
       <div>
         <div className="stat-label" style={{ marginBottom: 4 }}>{title}</div>
         <div className="stat-value" style={{ fontSize: 24, margin: 0 }}>
-          {value}{max !== 100 && <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>/{max}</span>}
+          {hasValue ? value : 'No data'}{hasValue && max !== 100 && <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>/{max}</span>}
         </div>
       </div>
     </div>

@@ -17,6 +17,7 @@ import {
 } from '../api/studentProfileService';
 import { fetchAcademicYears } from '../api/academicYearService';
 import { toggleAttendanceRecord } from '../api/attendanceService';
+import { calculateAttendanceStats, normalizeAttendanceStatus } from '../utils/attendanceUtils';
 import { CLASS_OPTIONS } from '../api/marksService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
@@ -184,13 +185,15 @@ export default function StudentProfilePage() {
     setIsShiftOpen(true);
   }
 
-  // Quick toggle attendance status for a session record
+  // Quick cycle attendance status for a session record (Present -> Absent -> Leave -> Present)
   async function handleToggleAttendance(record) {
     setAttUpdatingId(record.id);
     try {
-      const updated = await toggleAttendanceRecord(record.id, record.is_absent);
-      setAttendance(prev => prev.map(r => r.id === record.id ? { ...r, is_absent: updated.is_absent } : r));
-      toast.success(`Attendance updated to ${updated.is_absent ? 'Absent' : 'Present'}`);
+      const currentStatus = normalizeAttendanceStatus(record);
+      const updated = await toggleAttendanceRecord(record.id, currentStatus);
+      const nextStatus = normalizeAttendanceStatus(updated);
+      setAttendance(prev => prev.map(r => r.id === record.id ? { ...r, status: nextStatus, is_absent: updated.is_absent } : r));
+      toast.success(`Attendance updated to ${nextStatus}`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to update attendance status');
@@ -280,19 +283,10 @@ export default function StudentProfilePage() {
   }
 
   // ── Exact Attendance Calculation ──
-  // Starts from zero: if 0 days attendance taken -> 0%.
-  // When sessions exist: totalDays (days attendance took) vs absentDays (days student absent).
-  // attendedDays = totalDays - absentDays.
-  // percentage = (attendedDays / totalDays) * 100.
+  // Uses shared helper: Present / (Present + Absent), excluding Leave from denominator.
+  // When no counted sessions exist (0 sessions or Leave-only), displayPercentage is 'No data'.
   const attendanceStats = useMemo(() => {
-    const totalDays = attendance.length;
-    if (totalDays === 0) {
-      return { totalDays: 0, attendedDays: 0, absentDays: 0, percentage: 0 };
-    }
-    const absentDays = attendance.filter(a => a.is_absent).length;
-    const attendedDays = totalDays - absentDays;
-    const percentage = Math.round((attendedDays / totalDays) * 100);
-    return { totalDays, attendedDays, absentDays, percentage };
+    return calculateAttendanceStats(attendance);
   }, [attendance]);
 
   const marksChartData = useMemo(() => {
@@ -489,21 +483,21 @@ export default function StudentProfilePage() {
           <div style={{ background: 'var(--bg-surface)', padding: 22, borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
               <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>College Attendance</div>
-              <div style={{ background: attendanceStats.percentage >= 75 ? '#ECFDF5' : '#FEE2E2', color: attendanceStats.percentage >= 75 ? '#065F46' : '#DC2626', width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ background: !attendanceStats.hasData ? '#F3F4F6' : attendanceStats.percentage >= 75 ? '#ECFDF5' : '#FEE2E2', color: !attendanceStats.hasData ? '#6B7280' : attendanceStats.percentage >= 75 ? '#065F46' : '#DC2626', width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Clock size={18} />
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '2.4rem', fontWeight: 700, lineHeight: 1.1, color: attendanceStats.totalDays === 0 ? 'var(--text-muted)' : attendanceStats.percentage >= 75 ? '#059669' : '#DC2626', marginBottom: 6 }}>
-                {attendanceStats.percentage}%
+              <div style={{ fontSize: attendanceStats.hasData ? '2.4rem' : '1.9rem', fontWeight: 700, lineHeight: 1.1, color: !attendanceStats.hasData ? 'var(--text-muted)' : attendanceStats.percentage >= 75 ? '#059669' : '#DC2626', marginBottom: 6 }}>
+                {attendanceStats.displayPercentage}
               </div>
               <div style={{ fontSize: '0.86rem', color: 'var(--text-main)', fontWeight: 600 }}>
-                {attendanceStats.totalDays === 0
-                  ? 'Starts at 0% (0 days taken)'
-                  : `${attendanceStats.attendedDays} attended / ${attendanceStats.totalDays} days took`}
+                {!attendanceStats.hasData
+                  ? 'No counted sessions yet'
+                  : `${attendanceStats.presentCount} present / ${attendanceStats.totalCounted} counted days`}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                {attendanceStats.absentDays} day(s) student absent
+                {attendanceStats.absentCount} absent • {attendanceStats.leaveCount} leave (excluded)
               </div>
             </div>
           </div>
@@ -767,38 +761,50 @@ export default function StudentProfilePage() {
             {/* Attendance Formula Card */}
             <div style={{ background: '#F8FAFC', border: '1px solid var(--border-color)', borderRadius: 10, padding: 12, marginBottom: 16 }}>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>
-                Calculation: Days Attended vs Days Attendance Took
+                Formula: Present / (Present + Absent) — Leave Excluded
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.88rem' }}>
-                <div><strong>{attendanceStats.attendedDays}</strong> attended / <strong>{attendanceStats.totalDays}</strong> total days</div>
-                <div style={{ color: '#DC2626', fontWeight: 600 }}>{attendanceStats.absentDays} absent</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.88rem' }}>
+                <div><strong>{attendanceStats.presentCount}</strong> present / <strong>{attendanceStats.totalCounted}</strong> counted</div>
+                <div style={{ display: 'flex', gap: 10, fontWeight: 600 }}>
+                  <span style={{ color: '#DC2626' }}>{attendanceStats.absentCount} absent</span>
+                  <span style={{ color: '#B45309' }}>{attendanceStats.leaveCount} leave</span>
+                </div>
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                {attendanceStats.totalDays === 0
-                  ? 'Attendance starts from 0% until attendance is taken.'
-                  : `Percentage: (${attendanceStats.attendedDays} / ${attendanceStats.totalDays}) × 100 = ${attendanceStats.percentage}%`}
+                {!attendanceStats.hasData
+                  ? 'No data yet (attendance requires at least 1 Present or Absent session).'
+                  : `Percentage: (${attendanceStats.presentCount} / ${attendanceStats.totalCounted}) × 100 = ${attendanceStats.displayPercentage}`}
               </div>
             </div>
 
             {/* Individual Attendance Sessions Log */}
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--maroon-900)', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Recorded Sessions Log ({attendance.length})</span>
-              {isAdmin && <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)' }}>Admin can click to toggle</span>}
+              {isAdmin && <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)' }}>Admin can click to cycle (Present / Absent / Leave)</span>}
             </div>
 
             {attendance.length === 0 ? (
               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '16px 0', textAlign: 'center' }}>
-                No attendance sessions recorded yet. College attendance starts from 0%.
+                No attendance sessions recorded yet (No data).
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto', paddingRight: 4 }}>
                 {attendance.map((r) => {
                   const sessionDate = r.attendance_sessions?.date || 'Recorded Date';
-                  const isAbsent = r.is_absent;
+                  const status = normalizeAttendanceStatus(r);
+                  const sourceLabel = (r.source || r.attendance_sessions?.source || 'teacher') === 'biometric' ? 'Biometric' : 'Teacher';
+                  const badgeStyle = status === 'Absent'
+                    ? { bg: '#FEE2E2', color: '#DC2626', text: '✗ Absent' }
+                    : status === 'Leave'
+                      ? { bg: '#FEF3C7', color: '#B45309', text: 'L Leave' }
+                      : { bg: '#DCFCE7', color: '#16A34A', text: '✓ Present' };
 
                   return (
                     <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FAFAFA', padding: '6px 10px', borderRadius: 6, fontSize: '0.82rem', border: '1px solid var(--border-color)' }}>
-                      <span style={{ fontWeight: 500 }}>{sessionDate}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontWeight: 500 }}>{sessionDate}</span>
+                        <span style={{ fontSize: '0.68rem', color: '#6B7280', background: '#E5E7EB', padding: '1px 6px', borderRadius: 6 }}>{sourceLabel}</span>
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         {isAdmin ? (
                           <button
@@ -811,15 +817,15 @@ export default function StudentProfilePage() {
                               fontSize: '0.75rem',
                               fontWeight: 700,
                               cursor: 'pointer',
-                              background: isAbsent ? '#FEE2E2' : '#DCFCE7',
-                              color: isAbsent ? '#DC2626' : '#16A34A',
+                              background: badgeStyle.bg,
+                              color: badgeStyle.color,
                               display: 'flex',
                               alignItems: 'center',
                               gap: 4
                             }}
-                            title="Click to toggle Present / Absent"
+                            title="Click to cycle Present / Absent / Leave"
                           >
-                            {isAbsent ? '✗ Absent' : '✓ Present'}
+                            {badgeStyle.text}
                           </button>
                         ) : (
                           <span style={{
@@ -827,10 +833,10 @@ export default function StudentProfilePage() {
                             padding: '2px 8px',
                             fontSize: '0.75rem',
                             fontWeight: 700,
-                            background: isAbsent ? '#FEE2E2' : '#DCFCE7',
-                            color: isAbsent ? '#DC2626' : '#16A34A'
+                            background: badgeStyle.bg,
+                            color: badgeStyle.color
                           }}>
-                            {isAbsent ? '✗ Absent' : '✓ Present'}
+                            {badgeStyle.text}
                           </span>
                         )}
 

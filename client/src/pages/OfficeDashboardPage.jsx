@@ -148,14 +148,14 @@ function calculateMetrics(checkIn, checkOut) {
   const diffM = outTotalM - inTotalM;
   const workingHours = parseFloat((diffM / 60).toFixed(2));
 
-  // Late threshold: 9:10 AM
+  // Late threshold metric (> 9:10 AM); status uses only Present | Absent | Leave
   const lateThreshold = 9 * 60 + 10;
   const lateMinutes = inTotalM > lateThreshold ? (inTotalM - lateThreshold) : 0;
 
   return {
     workingHours,
     lateMinutes,
-    status: lateMinutes > 0 ? 'Late' : 'Present'
+    status: 'Present'
   };
 }
 
@@ -417,7 +417,8 @@ export default function OfficeDashboardPage() {
         unique_key: `${r.date}_${r.teacher_id || r.teacher_name}`,
         check_in: r.check_in,
         check_out: r.check_out,
-        status: r.status,
+        status: r.status === 'Absent' ? 'Absent' : r.status === 'Leave' ? 'Leave' : 'Present',
+        source: 'biometric',
         working_hours: r.working_hours,
         late_minutes: r.late_minutes
       }));
@@ -452,7 +453,7 @@ export default function OfficeDashboardPage() {
   // Summary stats
   const totalRows = parsedData.length;
   const matchedRows = parsedData.filter(r => r.match_status === 'Success').length;
-  const lateRows = parsedData.filter(r => r.status === 'Late').length;
+  const lateRows = parsedData.filter(r => (r.late_minutes || 0) > 0).length;
   const absentRows = parsedData.filter(r => r.status === 'Absent').length;
 
   return (
@@ -644,7 +645,7 @@ export default function OfficeDashboardPage() {
                         <td style={tdStyle}>
                           <span style={
                             row.status === 'Present' ? badgeStyle('#10B981', 'rgba(16,185,129,0.1)') :
-                            row.status === 'Late' ? badgeStyle('#F59E0B', 'rgba(245,158,11,0.1)') :
+                            row.status === 'Leave' ? badgeStyle('#B45309', 'rgba(245,158,11,0.12)') :
                             badgeStyle('#EF4444', 'rgba(239,68,68,0.1)')
                           }>
                             {row.status}

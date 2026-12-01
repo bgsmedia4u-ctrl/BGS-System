@@ -6,6 +6,7 @@ import { getStudentsByBatch } from '../api/marksService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAttendanceSession, getAttendanceRecords, saveAttendance } from '../api/attendanceService';
+import { calculateAttendanceStats, getNextAttendanceStatus, normalizeAttendanceStatus } from '../utils/attendanceUtils';
 import { 
   Users, 
   Printer, 
@@ -16,6 +17,7 @@ import {
   Search, 
   CheckCircle, 
   XCircle, 
+  Clock,
   RefreshCw, 
   PenLine, 
   Calendar, 
@@ -74,22 +76,21 @@ export default function AttendancePage() {
       
       const nextData = {};
       if (records && records.length > 0) {
-        // Editing an existing session: populate from records
+        // Editing an existing session: populate normalized status ('Present' | 'Absent' | 'Leave')
         records.forEach(r => {
-          nextData[r.student_id] = r.is_absent;
+          nextData[r.student_id] = normalizeAttendanceStatus(r);
         });
-        // Any newly registered students not in records yet initially start as Present (is_absent: false)
+        // Any newly registered students not in records yet initially start as 'Present'
         studentsData.forEach(st => {
           if (nextData[st.id] === undefined) {
-            nextData[st.id] = false;
+            nextData[st.id] = 'Present';
           }
         });
         setIsExistingSession(true);
       } else {
-        // Initial state: INITIALLY ALL STUDENTS MUST BE PRESENT!
-        // is_absent: false for all students -> all present by default
+        // Initial state: ALL STUDENTS START AS 'Present'
         studentsData.forEach(st => {
-          nextData[st.id] = false;
+          nextData[st.id] = 'Present';
         });
         setIsExistingSession(false);
       }
@@ -109,33 +110,41 @@ export default function AttendancePage() {
     loadData(stream, year, cls, date);
   };
 
+  // Tap cycle: Present -> Absent -> Leave -> Present
   const toggleAbsent = (studentId) => {
-    setAttendanceData(prev => ({ ...prev, [studentId]: !prev[studentId] }));
+    setAttendanceData(prev => ({
+      ...prev,
+      [studentId]: getNextAttendanceStatus(prev[studentId] || 'Present')
+    }));
   };
 
   const markAllPresent = () => {
     const next = {};
-    students.forEach(st => next[st.id] = false);
+    students.forEach(st => next[st.id] = 'Present');
     setAttendanceData(next);
   };
 
   const markAllAbsent = () => {
     const next = {};
-    // Reset to initial zero
-    students.forEach(st => next[st.id] = true);
+    students.forEach(st => next[st.id] = 'Absent');
     setAttendanceData(next);
   };
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const recordsToSave = students.map(st => ({
-        student_id: st.id,
-        is_absent: Boolean(attendanceData[st.id])
-      }));
+      const recordsToSave = students.map(st => {
+        const status = normalizeAttendanceStatus(attendanceData[st.id] || 'Present');
+        return {
+          student_id: st.id,
+          status,
+          is_absent: status === 'Absent',
+          source: 'teacher'
+        };
+      });
       await saveAttendance(stream, year, cls, date, recordsToSave, user?.id);
       setIsExistingSession(true);
-      toast.success(`Attendance successfully saved! (${presentCount} Present, ${absentCount} Absent)`);
+      toast.success(`Attendance saved! (${presentCount} Present, ${absentCount} Absent, ${leaveCount} Leave)`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to save attendance.');
@@ -144,9 +153,15 @@ export default function AttendancePage() {
     }
   };
 
-  const absentCount = students.filter(st => Boolean(attendanceData[st.id])).length;
-  const presentCount = students.length - absentCount;
-  const attendancePercentage = students.length > 0 ? Math.round((presentCount / students.length) * 100) : 0;
+  const attendanceStats = useMemo(() => {
+    const recordList = students.map(st => ({ status: attendanceData[st.id] || 'Present' }));
+    return calculateAttendanceStats(recordList);
+  }, [students, attendanceData]);
+
+  const presentCount = attendanceStats.presentCount;
+  const absentCount = attendanceStats.absentCount;
+  const leaveCount = attendanceStats.leaveCount;
+  const attendancePercentage = attendanceStats.percentage;
 
   const filteredStudents = useMemo(() => {
     return students.filter(st => 
@@ -255,7 +270,7 @@ export default function AttendancePage() {
                       Editing Saved Attendance Session
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#0c4a6e' }}>
-                      You are editing previously saved records. Click any student tile to toggle Present/Absent.
+                      Tap any student tile to cycle: Present → Absent → Leave → Present. (Source: Teacher Sheet)
                     </div>
                   </div>
                 </div>
@@ -277,32 +292,48 @@ export default function AttendancePage() {
 
             {/* ── Stats Bar ── */}
             <div className="attendance-stats-bar" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <div className="attendance-stat present" style={{ flex: 1, minWidth: 140 }}>
+              <div className="attendance-stat present" style={{ flex: 1, minWidth: 130 }}>
                 <UserCheck size={18} />
                 <span><strong>{presentCount}</strong> Present</span>
               </div>
-              <div className="attendance-stat absent" style={{ flex: 1, minWidth: 140 }}>
+              <div className="attendance-stat absent" style={{ flex: 1, minWidth: 130 }}>
                 <UserX size={18} />
                 <span><strong>{absentCount}</strong> Absent</span>
               </div>
-              <div className="attendance-stat total" style={{ flex: 1, minWidth: 140 }}>
+              <div style={{
+                flex: 1,
+                minWidth: 130,
+                background: '#FFFBEB',
+                border: '1px solid #FDE68A',
+                borderRadius: 10,
+                padding: '10px 14px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                color: '#B45309',
+                fontWeight: 600
+              }}>
+                <Clock size={18} />
+                <span><strong>{leaveCount}</strong> Leave</span>
+              </div>
+              <div className="attendance-stat total" style={{ flex: 1, minWidth: 130 }}>
                 <Users size={18} />
                 <span><strong>{students.length}</strong> Total</span>
               </div>
               <div style={{
                 flex: 1,
                 minWidth: 160,
-                background: attendancePercentage >= 75 ? '#ECFDF5' : '#FFF1F2',
-                border: `1px solid ${attendancePercentage >= 75 ? '#A7F3D0' : '#FECDD3'}`,
+                background: attendancePercentage === null ? '#F8FAFC' : attendancePercentage >= 75 ? '#ECFDF5' : '#FFF1F2',
+                border: `1px solid ${attendancePercentage === null ? '#E2E8F0' : attendancePercentage >= 75 ? '#A7F3D0' : '#FECDD3'}`,
                 borderRadius: 10,
                 padding: '10px 16px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
-                color: attendancePercentage >= 75 ? '#065F46' : '#9F1239'
+                color: attendancePercentage === null ? '#475569' : attendancePercentage >= 75 ? '#065F46' : '#9F1239'
               }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Rate:</span>
-                <span style={{ fontSize: '1.25rem', fontWeight: 700 }}>{attendancePercentage}%</span>
+                <span style={{ fontSize: '1.25rem', fontWeight: 700 }}>{attendanceStats.displayPercentage}</span>
               </div>
             </div>
 
@@ -342,19 +373,32 @@ export default function AttendancePage() {
               </div>
             </div>
 
-            {/* ── Student Tiles ── */}
+            {/* ── Student Tiles (Tap cycle: Present -> Absent -> Leave -> Present) ── */}
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <span>Tap tile to cycle: <strong>Present → Absent → Leave → Present</strong></span>
+              <span>Source: <strong>Teacher Roster</strong> (Leave excluded from % denominator)</span>
+            </div>
             <div className="attendance-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
               {filteredStudents.map(st => {
-                const isAbsent = Boolean(attendanceData[st.id]);
+                const status = normalizeAttendanceStatus(attendanceData[st.id] || 'Present');
+                const isAbsent = status === 'Absent';
+                const isLeave = status === 'Leave';
+                const nextStatus = getNextAttendanceStatus(status);
+                const tileColors = isAbsent
+                  ? { bg: '#FFF5F5', border: '#FCA5A5', badgeBg: '#FEE2E2', text: '#DC2626', shadow: '0 2px 6px rgba(220, 38, 38, 0.12)' }
+                  : isLeave
+                    ? { bg: '#FFFBEB', border: '#FCD34D', badgeBg: '#FEF3C7', text: '#B45309', shadow: '0 2px 6px rgba(217, 119, 6, 0.12)' }
+                    : { bg: '#F0FDF4', border: '#86EFAC', badgeBg: '#DCFCE7', text: '#16A34A', shadow: '0 1px 3px rgba(0,0,0,0.03)' };
+
                 return (
                   <div 
                     key={st.id}
-                    className={`attendance-tile ${isAbsent ? 'absent' : 'present'}`}
+                    className={`attendance-tile ${status.toLowerCase()}`}
                     onClick={() => toggleAbsent(st.id)}
-                    title={isAbsent ? 'Absent — Click to mark Present' : 'Present — Click to mark Absent'}
+                    title={`${status} — Tap to mark ${nextStatus}`}
                     style={{
-                      background: isAbsent ? '#FFF5F5' : '#F0FDF4',
-                      border: `2px solid ${isAbsent ? '#FCA5A5' : '#86EFAC'}`,
+                      background: tileColors.bg,
+                      border: `2px solid ${tileColors.border}`,
                       borderRadius: 12,
                       padding: '14px 16px',
                       display: 'flex',
@@ -362,7 +406,7 @@ export default function AttendancePage() {
                       justifyContent: 'space-between',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
-                      boxShadow: isAbsent ? '0 2px 6px rgba(220, 38, 38, 0.12)' : '0 1px 3px rgba(0,0,0,0.03)',
+                      boxShadow: tileColors.shadow,
                       userSelect: 'none'
                     }}
                   >
@@ -376,29 +420,17 @@ export default function AttendancePage() {
                       >
                         {st.name}
                       </div>
-                      <div style={{ fontSize: '0.76rem', color: isAbsent ? '#DC2626' : '#16A34A', fontWeight: 700, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {isAbsent ? (
-                          <span style={{ background: '#FEE2E2', color: '#DC2626', padding: '2px 8px', borderRadius: 6 }}>
-                            ✗ Absent
-                          </span>
-                        ) : (
-                          <span style={{ background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: 6 }}>
-                            ✓ Present
-                          </span>
-                        )}
+                      <div style={{ fontSize: '0.76rem', color: tileColors.text, fontWeight: 700, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ background: tileColors.badgeBg, color: tileColors.text, padding: '2px 8px', borderRadius: 6 }}>
+                          {isAbsent ? '✗ Absent' : isLeave ? 'L Leave' : '✓ Present'}
+                        </span>
                       </div>
                     </div>
 
                     <div className="attendance-tile-status">
-                      {isAbsent ? (
-                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <XCircle size={22} />
-                        </div>
-                      ) : (
-                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <CheckCircle size={22} />
-                        </div>
-                      )}
+                      <div style={{ width: 34, height: 34, borderRadius: '50%', background: tileColors.badgeBg, color: tileColors.text, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {isAbsent ? <XCircle size={22} /> : isLeave ? <Clock size={20} /> : <CheckCircle size={22} />}
+                      </div>
                     </div>
                   </div>
                 );
@@ -539,9 +571,11 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
 
 // ─── PRINT VIEW ───
 function PrintAttendanceView({ stream, year, cls, date, students, attendanceData }) {
-  const absentStudents = students.filter(st => attendanceData[st.id]);
-  const presentCount = students.length - absentStudents.length;
-  const pct = students.length > 0 ? Math.round((presentCount / students.length) * 100) : 0;
+  const absentStudents = students.filter(st => normalizeAttendanceStatus(attendanceData[st.id] || 'Present') === 'Absent');
+  const leaveStudents = students.filter(st => normalizeAttendanceStatus(attendanceData[st.id] || 'Present') === 'Leave');
+  const printStats = calculateAttendanceStats(students.map(st => ({ status: attendanceData[st.id] || 'Present' })));
+  const presentCount = printStats.presentCount;
+  const pct = printStats.percentage;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -550,11 +584,11 @@ function PrintAttendanceView({ stream, year, cls, date, students, attendanceData
           <h2 style={{ color: 'var(--maroon-900)', margin: '0 0 6px 0', fontSize: '1.5rem', fontWeight: 700 }}>BGS PU College Sidlaghatta</h2>
           <h3 style={{ color: 'var(--text-main)', margin: '0 0 6px 0', fontSize: '1.1rem', fontWeight: 600 }}>Daily Attendance Register</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
-            {stream} • {year} • {cls} • Date: {date}
+            {stream} • {year} • {cls} • Date: {date} • Source: Teacher Roster
           </p>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-around', marginBottom: 32, padding: 16, background: '#FAFAFA', borderRadius: 12, border: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 12, marginBottom: 32, padding: 16, background: '#FAFAFA', borderRadius: 12, border: '1px solid var(--border-color)' }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Total Students</div>
             <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--maroon-900)' }}>{students.length}</div>
@@ -568,10 +602,27 @@ function PrintAttendanceView({ stream, year, cls, date, students, attendanceData
             <div style={{ fontSize: 24, fontWeight: 700, color: '#DC2626' }}>{absentStudents.length}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Leave (Permission)</div>
+            <div style={{ fontSize: 24, fontWeight: 700, color: '#B45309' }}>{leaveStudents.length}</div>
+          </div>
+          <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Attendance Rate</div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: pct >= 75 ? '#16A34A' : '#DC2626' }}>{pct}%</div>
+            <div style={{ fontSize: 24, fontWeight: 700, color: pct === null ? 'var(--text-muted)' : pct >= 75 ? '#16A34A' : '#DC2626' }}>
+              {printStats.displayPercentage}
+            </div>
           </div>
         </div>
+
+        {leaveStudents.length > 0 && (
+          <div style={{ marginBottom: 24 }}>
+            <h4 style={{ marginBottom: 10, borderBottom: '1px solid var(--border-color)', paddingBottom: 6, color: '#B45309' }}>
+              Students on Approved Leave ({leaveStudents.length})
+            </h4>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-main)' }}>
+              {leaveStudents.map(st => `#${st.roll_number || 'N/A'} ${st.name}`).join(', ')}
+            </p>
+          </div>
+        )}
 
         <h4 style={{ marginBottom: 12, borderBottom: '1px solid var(--border-color)', paddingBottom: 8, color: 'var(--maroon-900)' }}>
           Absentees List ({absentStudents.length})

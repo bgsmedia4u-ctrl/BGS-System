@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
+import { Spinner, SkeletonList, EmptyState, ErrorBanner } from '../components/StateViews';
+import { Modal, ConfirmDialog } from '../components/Modal';
+import { readStorageJson, writeStorageJson } from '../utils/storageUtils';
+import { useUnsavedChangesWarning, useDebouncedValue } from '../hooks/useFormUx';
 import toast from 'react-hot-toast';
 import {
   getAllStudents,
@@ -63,19 +67,37 @@ export default function StudentManagementPage() {
   const [students, setStudents] = useState([]);
   const [admissions, setAdmissions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  // Filters & Search
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStream, setFilterStream] = useState('ALL');
-  const [filterYear, setFilterYear] = useState('ALL');
-  const [filterClass, setFilterClass] = useState('ALL');
-  const [filterStatus, setFilterStatus] = useState('ALL');
+  // Filters, Search & Sort (persisted across navigation)
+  const savedFilters = useMemo(() => readStorageJson('bgs_student_filters', {}), []);
+  const [searchTerm, setSearchTerm] = useState(savedFilters.searchTerm || '');
+  const debouncedSearchTerm = useDebouncedValue(searchTerm, 200);
+  const [filterStream, setFilterStream] = useState(savedFilters.filterStream || 'ALL');
+  const [filterYear, setFilterYear] = useState(savedFilters.filterYear || 'ALL');
+  const [filterClass, setFilterClass] = useState(savedFilters.filterClass || 'ALL');
+  const [filterStatus, setFilterStatus] = useState(savedFilters.filterStatus || 'ALL');
+  const [sortField, setSortField] = useState(savedFilters.sortField || 'roll_number');
+  const [sortDir, setSortDir] = useState(savedFilters.sortDir || 'asc');
+
+  useEffect(() => {
+    writeStorageJson('bgs_student_filters', {
+      searchTerm,
+      filterStream,
+      filterYear,
+      filterClass,
+      filterStatus,
+      sortField,
+      sortDir,
+    });
+  }, [searchTerm, filterStream, filterYear, filterClass, filterStatus, sortField, sortDir]);
 
   // Selected students for batch actions
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Modal States
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const [regError, setRegError] = useState('');
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isBatchShiftModalOpen, setIsBatchShiftModalOpen] = useState(false);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
@@ -144,6 +166,7 @@ export default function StudentManagementPage() {
 
   async function fetchInitialData() {
     setLoading(true);
+    setLoadError('');
     try {
       const [stuData, admData, yearsData] = await Promise.all([
         getAllStudents(),
@@ -155,6 +178,7 @@ export default function StudentManagementPage() {
       setAcademicYears(yearsData || []);
     } catch (err) {
       console.error('Failed to load students:', err);
+      setLoadError(err.message || 'Failed to load student data.');
       toast.error('Failed to load student data');
     } finally {
       setLoading(false);
@@ -400,14 +424,19 @@ export default function StudentManagementPage() {
     setIsRegisterOpen(true);
   }
 
+  useUnsavedChangesWarning(isRegisterOpen && Boolean(regForm.name.trim()));
+
   // Handle Register Student Submit (ADD)
   async function handleRegisterSubmit(e) {
     e.preventDefault();
+    setRegError('');
     if (!regForm.name.trim()) {
+      setRegError('Student Name is required.');
       toast.error('Student Name is required');
       return;
     }
     if (!regForm.roll_number || !regRollCheck.available) {
+      setRegError('Please assign a unique, available Roll Number.');
       toast.error('Please assign a unique, available Roll Number');
       return;
     }
@@ -430,10 +459,13 @@ export default function StudentManagementPage() {
       }
 
       setIsRegisterOpen(false);
+      setRegError('');
       setLinkedAdmissionId(null);
     } catch (err) {
       console.error(err);
-      toast.error(err.message || 'Failed to register student');
+      const msg = err.message || 'Failed to register student';
+      setRegError(msg);
+      toast.error(msg);
     } finally {
       setRegSubmitting(false);
     }
@@ -597,34 +629,45 @@ export default function StudentManagementPage() {
     });
   }
 
-  // Filter students
+  // Filter & sort students (debounced search)
+  const toggleSort = (field) => {
+    if (sortField === field) {
+      setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('asc');
+    }
+  };
+
   const filteredStudents = useMemo(() => {
-    return students.filter(s => {
-      // Search
-      const searchLower = searchTerm.toLowerCase();
-      const matchSearch = !searchTerm || (
+    const searchLower = debouncedSearchTerm.trim().toLowerCase();
+    const filtered = students.filter(s => {
+      const matchSearch = !searchLower || (
         (s.name && s.name.toLowerCase().includes(searchLower)) ||
         (s.roll_number && s.roll_number.toString().includes(searchLower)) ||
         (s.parent_phone && s.parent_phone.includes(searchLower)) ||
         (s.class && s.class.toLowerCase().includes(searchLower))
       );
 
-      // Stream
       const matchStream = filterStream === 'ALL' || s.stream === filterStream;
-
-      // Year
       const matchYear = filterYear === 'ALL' || s.year === filterYear;
-
-      // Class
       const matchClass = filterClass === 'ALL' || s.class === filterClass;
-
-      // Status
       const currentStatus = s.status || 'Active';
       const matchStatus = filterStatus === 'ALL' || currentStatus === filterStatus;
 
       return matchSearch && matchStream && matchYear && matchClass && matchStatus;
     });
-  }, [students, searchTerm, filterStream, filterYear, filterClass, filterStatus]);
+
+    return filtered.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'name') {
+        cmp = (a.name || '').localeCompare(b.name || '');
+      } else {
+        cmp = (Number(a.roll_number) || 0) - (Number(b.roll_number) || 0);
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [students, debouncedSearchTerm, filterStream, filterYear, filterClass, filterStatus, sortField, sortDir]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -725,7 +768,7 @@ export default function StudentManagementPage() {
       </div>
 
       {/* ── Metric Summary Cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 16, marginBottom: 24 }}>
         <div style={{ background: 'var(--bg-surface)', padding: '16px 20px', borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ width: 44, height: 44, borderRadius: 10, background: '#FCEFEF', color: 'var(--maroon-900)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Users size={22} />
@@ -834,25 +877,36 @@ export default function StudentManagementPage() {
       ═══════════════════════════════════════════════════ */}
       {activeTab === 'directory' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <ErrorBanner message={loadError} onRetry={fetchInitialData} />
           {/* Filters & Search Toolbar */}
           <div style={{ background: 'var(--bg-surface)', padding: 18, borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', flex: 1, minWidth: 280 }}>
-              <div style={{ background: '#FAFAFA', border: '1px solid var(--border-color)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 8, width: 260 }}>
-                <Search size={16} color="var(--text-muted)" />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', flex: 1, minWidth: 0 }}>
+              <div style={{ background: '#FAFAFA', border: '1px solid var(--border-color)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 8, width: '100%', maxWidth: 260 }}>
+                <Search size={16} color="var(--text-muted)" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Search students by name, roll number, or phone"
                   placeholder="Search name, roll no, phone..."
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   style={{ border: 'none', outline: 'none', background: 'transparent', width: '100%', fontSize: '0.88rem' }}
                 />
                 {searchTerm && (
-                  <X size={14} style={{ cursor: 'pointer', color: 'var(--text-muted)' }} onClick={() => setSearchTerm('')} />
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchTerm('')}
+                    className="btn-link-reset"
+                    style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', padding: 2 }}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
                 )}
               </div>
 
               {/* Stream Filter */}
               <select
+                aria-label="Filter by Stream"
                 value={filterStream}
                 onChange={e => setFilterStream(e.target.value)}
                 style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: '#FAFAFA', fontSize: '0.85rem', fontWeight: 500, outline: 'none', cursor: 'pointer' }}
@@ -864,6 +918,7 @@ export default function StudentManagementPage() {
 
               {/* Year Filter */}
               <select
+                aria-label="Filter by Academic Year"
                 value={filterYear}
                 onChange={e => setFilterYear(e.target.value)}
                 style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: '#FAFAFA', fontSize: '0.85rem', fontWeight: 500, outline: 'none', cursor: 'pointer' }}
@@ -954,24 +1009,43 @@ export default function StudentManagementPage() {
           )}
 
           {/* Student Table */}
-          <div style={{ background: 'var(--bg-surface)', borderRadius: 16, border: '1px solid var(--border-color)', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-responsive" style={{ maxHeight: '72vh', overflow: 'auto' }}>
+              <table className="table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
-                  <tr style={{ background: '#FAFAFA', borderBottom: '2px solid var(--border-color)', fontSize: '0.82rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <tr style={{ background: 'var(--bg-surface-hover)', borderBottom: '2px solid var(--border-color)', fontSize: '0.82rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     {isAdmin && (
                       <th style={{ padding: '14px 16px', width: 44, textAlign: 'center' }}>
                         <input
                           type="checkbox"
+                          aria-label="Select all visible students"
                           checked={selectedIds.size === filteredStudents.length && filteredStudents.length > 0}
                           onChange={toggleSelectAll}
                           style={{ cursor: 'pointer', width: 16, height: 16, accentColor: 'var(--maroon-900)' }}
                         />
                       </th>
                     )}
-                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Roll No</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Student Name</th>
-                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Stream & Year</th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('roll_number')}
+                        className="btn-link-reset"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, textTransform: 'uppercase', color: sortField === 'roll_number' ? 'var(--maroon-900)' : 'inherit' }}
+                      >
+                        Roll No {sortField === 'roll_number' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </button>
+                    </th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('name')}
+                        className="btn-link-reset"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, textTransform: 'uppercase', color: sortField === 'name' ? 'var(--maroon-900)' : 'inherit' }}
+                      >
+                        Student Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                      </button>
+                    </th>
+                    <th style={{ padding: '14px 16px', fontWeight: 600 }}>Stream &amp; Year</th>
                     <th style={{ padding: '14px 16px', fontWeight: 600 }}>Class / Section</th>
                     <th style={{ padding: '14px 16px', fontWeight: 600 }}>Parent Contact</th>
                     <th style={{ padding: '14px 16px', fontWeight: 600 }}>Status</th>
@@ -981,9 +1055,8 @@ export default function StudentManagementPage() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: '60px 20px', textAlign: 'center' }}>
-                        <div className="spinner" style={{ margin: '0 auto 12px auto' }}></div>
-                        <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading institutional student roster...</div>
+                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: 24 }}>
+                        <SkeletonList rows={6} />
                       </td>
                     </tr>
                   ) : filteredStudents.length > 0 ? (
@@ -1024,13 +1097,14 @@ export default function StudentManagementPage() {
                                 {stu.name?.charAt(0) || 'S'}
                               </div>
                               <div>
-                                <div
+                                <button
+                                  type="button"
                                   onClick={() => navigate(`/student/${stu.id}`)}
-                                  style={{ fontWeight: 600, color: 'var(--maroon-900)', cursor: 'pointer', textDecoration: 'none' }}
-                                  className="hover-underline"
+                                  style={{ fontWeight: 600, color: 'var(--maroon-900)', cursor: 'pointer' }}
+                                  className="btn-link-reset hover-underline"
                                 >
                                   {stu.name}
-                                </div>
+                                </button>
                               </div>
                             </div>
                           </td>
@@ -1126,18 +1200,24 @@ export default function StudentManagementPage() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: '60px 20px', textAlign: 'center' }}>
-                        <Users size={40} style={{ opacity: 0.3, margin: '0 auto 12px auto', color: 'var(--maroon-900)' }} />
-                        <h3 style={{ margin: '0 0 6px 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>No students match your criteria</h3>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', margin: '0 auto 16px auto', maxWidth: 400 }}>
-                          No registered student records match the active search or filters. Clear your filters or register a new student.
-                        </p>
-                        <button
-                          onClick={() => openRegisterModal()}
-                          style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: '0.88rem', cursor: 'pointer' }}
-                        >
-                          + Register New Student
-                        </button>
+                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: 24 }}>
+                        <EmptyState
+                          icon={Users}
+                          title="No students match these filters"
+                          description="No registered student records match the active search or filters. Clear your filters or adjust your query."
+                          actionLabel={(filterStream !== 'ALL' || filterYear !== 'ALL' || filterClass !== 'ALL' || filterStatus !== 'ALL' || searchTerm) ? 'Clear Filters' : isAdmin ? '+ Register New Student' : undefined}
+                          onAction={(filterStream !== 'ALL' || filterYear !== 'ALL' || filterClass !== 'ALL' || filterStatus !== 'ALL' || searchTerm)
+                            ? () => {
+                                setFilterStream('ALL');
+                                setFilterYear('ALL');
+                                setFilterClass('ALL');
+                                setFilterStatus('ALL');
+                                setSearchTerm('');
+                              }
+                            : isAdmin
+                              ? () => openRegisterModal()
+                              : undefined}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1227,7 +1307,7 @@ export default function StudentManagementPage() {
           TAB 3: CLASSES & SECTIONS OVERVIEW
       ═══════════════════════════════════════════════════ */}
       {activeTab === 'classes' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))', gap: 20 }}>
           {allClasses.map((cls, idx) => (
             <div key={idx} style={{ background: 'var(--bg-surface)', padding: 22, borderRadius: 16, border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <div>
@@ -1302,20 +1382,20 @@ export default function StudentManagementPage() {
       {/* ═══════════════════════════════════════════════════
           MODAL 1: REGISTER STUDENT (ADD)
       ═══════════════════════════════════════════════════ */}
-      {isRegisterOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 560, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '20px 24px', background: 'var(--maroon-900)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700 }}>Register New Student</h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: '0.82rem', opacity: 0.85 }}>Assign unique roll number, designated class, and institutional shift</p>
-              </div>
-              <button onClick={() => setIsRegisterOpen(false)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 4 }}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleRegisterSubmit} style={{ padding: 24, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Modal
+        isOpen={isRegisterOpen}
+        onClose={() => { setIsRegisterOpen(false); setRegError(''); }}
+        title="Register New Student"
+        subtitle="Assign unique roll number, designated class, and institutional shift"
+        headerVariant="maroon"
+        maxWidth={560}
+      >
+            <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {regError && (
+                <div role="alert" style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--status-error-bg)', color: '#991B1B', fontSize: '0.84rem', fontWeight: 600, border: '1px solid #FCA5A5' }}>
+                  {regError}
+                </div>
+              )}
               {/* Student Full Name */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6, color: 'var(--text-main)' }}>Student Full Name *</label>
@@ -1468,29 +1548,22 @@ export default function StudentManagementPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ═══════════════════════════════════════════════════
           MODAL 2: SHIFT STUDENT (SINGLE)
       ═══════════════════════════════════════════════════ */}
-      {isShiftModalOpen && targetStudent && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 540, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ padding: '20px 24px', background: 'var(--maroon-900)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ArrowRightLeft size={20} /> Move Student to Another Class
-                </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: '0.82rem', opacity: 0.85 }}>Remove student from current class and add to destination class with continuous records</p>
-              </div>
-              <button onClick={() => setIsShiftModalOpen(false)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleShiftSubmit} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Modal
+        isOpen={Boolean(isShiftModalOpen && targetStudent)}
+        onClose={() => setIsShiftModalOpen(false)}
+        title="Move Student to Another Class"
+        subtitle="Remove student from current class and add to destination class with continuous records"
+        icon={<ArrowRightLeft size={20} aria-hidden="true" />}
+        headerVariant="maroon"
+        maxWidth={540}
+      >
+            {targetStudent && (
+            <form onSubmit={handleShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {/* Current Student Profile Box */}
               <div style={{ background: '#FCEFEF', border: '1px solid #F5C6CB', borderRadius: 10, padding: 14 }}>
                 <div style={{ fontSize: '0.8rem', color: 'var(--maroon-900)', fontWeight: 600, textTransform: 'uppercase' }}>Current Student Information</div>
@@ -1612,29 +1685,22 @@ export default function StudentManagementPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            )}
+      </Modal>
 
       {/* ═══════════════════════════════════════════════════
           MODAL 3: BATCH MOVE STUDENTS TO ANOTHER CLASS
       ═══════════════════════════════════════════════════ */}
-      {isBatchShiftModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 520, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
-            <div style={{ padding: '20px 24px', background: 'var(--maroon-900)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ArrowRightLeft size={20} /> Batch Move Students ({selectedIds.size})
-                </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: '0.82rem', opacity: 0.85 }}>Remove students from current classes and enroll them in target class</p>
-              </div>
-              <button onClick={() => setIsBatchShiftModalOpen(false)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleBatchShiftSubmit} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Modal
+        isOpen={isBatchShiftModalOpen}
+        onClose={() => setIsBatchShiftModalOpen(false)}
+        title={`Batch Move Students (${selectedIds.size})`}
+        subtitle="Remove students from current classes and enroll them in target class"
+        icon={<ArrowRightLeft size={20} aria-hidden="true" />}
+        headerVariant="maroon"
+        maxWidth={520}
+      >
+            <form onSubmit={handleBatchShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ background: '#FAFAFA', padding: 12, borderRadius: 8, border: '1px solid var(--border-color)', fontSize: '0.85rem' }}>
                 You have selected <strong>{selectedIds.size} students</strong> to move. Sequential roll numbers will be automatically allocated in destination class.
               </div>
@@ -1701,119 +1767,60 @@ export default function StudentManagementPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ═══════════════════════════════════════════════════
           MODAL 4: PERMANENTLY DELETE STUDENT (SINGLE)
       ═══════════════════════════════════════════════════ */}
-      {isRemoveModalOpen && targetStudent && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 440, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', padding: 24 }}>
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px auto' }}>
-              <Trash2 size={24} />
-            </div>
-
-            <h3 style={{ textAlign: 'center', margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>
-              Permanently Delete Student?
-            </h3>
-
-            <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', margin: '0 0 20px 0' }}>
+      <ConfirmDialog
+        isOpen={Boolean(isRemoveModalOpen && targetStudent)}
+        onClose={() => setIsRemoveModalOpen(false)}
+        onConfirm={handleRemoveConfirm}
+        variant="danger"
+        title="Permanently Delete Student?"
+        message={
+          targetStudent ? (
+            <>
               Are you sure you want to permanently delete <strong>{targetStudent.name}</strong> (Roll No: #{targetStudent.roll_number}) from {targetStudent.stream} - {targetStudent.class}?
-            </p>
-
-            <div style={{ background: '#FFF7ED', border: '1px solid #FFEDD5', padding: 12, borderRadius: 8, fontSize: '0.8rem', color: '#9A3412', marginBottom: 20 }}>
-              ⚠️ <strong>Permanent Action:</strong> This will completely delete the student record along with all test marks and attendance records permanently from the database. This action cannot be undone.
-            </div>
-
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setIsRemoveModalOpen(false)}
-                style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleRemoveConfirm}
-                style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}
-              >
-                Yes, Permanently Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : ''
+        }
+        warningText="Permanent Action: This will completely delete the student record along with all test marks and attendance records permanently from the database. This action cannot be undone."
+        confirmLabel="Yes, Permanently Delete"
+      />
 
       {/* ═══════════════════════════════════════════════════
           MODAL 5: BATCH PERMANENTLY DELETE STUDENTS
       ═══════════════════════════════════════════════════ */}
-      {isBatchRemoveModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 450, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', padding: 24 }}>
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px auto' }}>
-              <Trash2 size={24} />
-            </div>
-
-            <h3 style={{ textAlign: 'center', margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>
-              Permanently Delete {selectedIds.size} Students?
-            </h3>
-
-            <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', margin: '0 0 20px 0' }}>
-              Are you sure you want to permanently delete {selectedIds.size} selected student records and all their academic data from the application?
-            </p>
-
-            <div style={{ background: '#FFF7ED', border: '1px solid #FFEDD5', padding: 12, borderRadius: 8, fontSize: '0.8rem', color: '#9A3412', marginBottom: 20 }}>
-              ⚠️ <strong>Permanent Action:</strong> All {selectedIds.size} student profiles and all their associated marks and attendance history will be completely erased from the database. This cannot be undone.
-            </div>
-
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setIsBatchRemoveModalOpen(false)}
-                style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleBatchRemoveConfirm}
-                style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}
-              >
-                Confirm Permanent Delete ({selectedIds.size})
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={isBatchRemoveModalOpen}
+        onClose={() => setIsBatchRemoveModalOpen(false)}
+        onConfirm={handleBatchRemoveConfirm}
+        variant="danger"
+        title={`Permanently Delete ${selectedIds.size} Students?`}
+        message={`Are you sure you want to permanently delete ${selectedIds.size} selected student records and all their academic data from the application?`}
+        warningText={`Permanent Action: All ${selectedIds.size} student profiles and all their associated marks and attendance history will be completely erased from the database. This cannot be undone.`}
+        confirmLabel={`Confirm Permanent Delete (${selectedIds.size})`}
+      />
 
       {/* ═══════════════════════════════════════════════════
           MODAL 6: BATCH ACADEMIC YEAR PROMOTION
       ═══════════════════════════════════════════════════ */}
-      {isPromoteModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-          <div style={{ background: '#fff', width: '100%', maxWidth: 680, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FAF7F7' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ background: '#FCEFEF', color: 'var(--maroon-900)', width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <GraduationCap size={20} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--maroon-900)' }}>Academic Year Rollover &amp; Student Promotion</h3>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Promote 1st Year batches to 2nd Year and graduate 2nd Year batches to Alumni while preserving all historical marks and attendance.
-                  </p>
-                </div>
-              </div>
-              <button onClick={() => setIsPromoteModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <div style={{ padding: 24, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+      <Modal
+        isOpen={isPromoteModalOpen}
+        onClose={() => setIsPromoteModalOpen(false)}
+        title="Academic Year Rollover & Student Promotion"
+        subtitle="Promote 1st Year batches to 2nd Year and graduate 2nd Year batches to Alumni while preserving all historical marks and attendance."
+        icon={
+          <div style={{ background: '#FCEFEF', color: 'var(--maroon-900)', width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <GraduationCap size={20} aria-hidden="true" />
+          </div>
+        }
+        maxWidth={680}
+        padding={24}
+      >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: 4 }}>Source Academic Year</label>
                   <select
@@ -1994,9 +2001,7 @@ export default function StudentManagementPage() {
                 {promoteExecuting ? 'Executing Promotion...' : 'Confirm Promotion'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </Layout>
   );
 }

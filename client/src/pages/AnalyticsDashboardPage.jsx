@@ -4,6 +4,7 @@ import { fetchAcademicYears } from '../api/academicYearService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import Layout from '../components/Layout';
+import { SkeletonList, EmptyState, ErrorBanner } from '../components/StateViews';
 import { PieChart, TrendingDown, Users, AlertTriangle, Calendar, Award, Trophy, Send, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import GaugeCard from '../components/GaugeCard';
@@ -11,6 +12,7 @@ import { triggerAbsentStudentSms } from '../data/notifications';
 
 export default function AnalyticsDashboardPage() {
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [academicYears, setAcademicYears] = useState([]);
   const [academicYearId, setAcademicYearId] = useState('');
   const [stream, setStream] = useState('Science');
@@ -53,11 +55,13 @@ export default function AnalyticsDashboardPage() {
 
   async function fetchBatchAnalytics() {
     setLoading(true);
+    setLoadError('');
     try {
       const data = await getStudentAnalytics(stream, year, cls, academicYearId);
       setAnalytics(data);
     } catch (err) {
       console.error(err);
+      setLoadError(err.message || 'Failed to load batch analytics.');
       toast.error('Failed to load batch analytics.');
     } finally {
       setLoading(false);
@@ -321,9 +325,21 @@ export default function AnalyticsDashboardPage() {
           </div>
         </div>
 
+        {loadError && <ErrorBanner message={loadError} onRetry={fetchBatchAnalytics} />}
+
         {loading ? (
-          <div className="card" style={{ padding: 40, textAlign: 'center' }}><div className="spinner" style={{ margin: '0 auto' }}></div></div>
-        ) : !analytics ? null : (
+          <div className="card" style={{ padding: 24 }}>
+            <SkeletonList rows={4} />
+          </div>
+        ) : !analytics ? (
+          !loadError && (
+            <EmptyState
+              icon={PieChart}
+              title="No Batch Analytics Found"
+              description="Select an academic year, stream, year, and class above to load performance and attendance metrics."
+            />
+          )
+        ) : (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 24, marginBottom: 24 }}>
               <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>

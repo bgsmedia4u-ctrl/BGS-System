@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
 import Layout from '../components/Layout';
+import { SkeletonList, EmptyState, ErrorBanner } from '../components/StateViews';
+import { readStorageJson, writeStorageJson } from '../utils/storageUtils';
+import { useUnsavedChangesWarning } from '../hooks/useFormUx';
 import {
   getTestsByBatch,
   createTest,
@@ -31,11 +34,17 @@ export default function MarksPage() {
   // Views: 'BATCH_SELECT', 'ACTION_MENU', 'CREATE_TEST', 'ENTER_MARKS', 'PRINT_RESULTS'
   const [currentView, setCurrentView] = useState('BATCH_SELECT');
 
-  const [stream, setStream] = useState('Science');
-  const [year, setYear] = useState('1st Year');
-  const [cls, setCls] = useState('');
+  const savedBatch = readStorageJson('bgs_marks_filters', {});
+  const [stream, setStream] = useState(savedBatch.stream || 'Science');
+  const [year, setYear] = useState(savedBatch.year || '1st Year');
+  const [cls, setCls] = useState(savedBatch.cls || '');
+  const [loadError, setLoadError] = useState('');
   const [departments, setDepartments] = useState([]);
   const { profile } = useAuth();
+
+  useEffect(() => {
+    writeStorageJson('bgs_marks_filters', { stream, year, cls });
+  }, [stream, year, cls]);
 
   useEffect(() => {
     if (profile?.institution_id) {
@@ -51,11 +60,13 @@ export default function MarksPage() {
 
   // Refresh tests when entering actions
   const loadTests = async () => {
+    setLoadError('');
     try {
       const data = await getTestsByBatch(stream, year, cls);
       setTests(data);
     } catch (err) {
       console.error(err);
+      setLoadError(err.message || 'Failed to load tests for this batch.');
       toast.error('Failed to load tests.');
     }
   };
@@ -66,6 +77,7 @@ export default function MarksPage() {
       setStudents(data);
     } catch (err) {
       console.error(err);
+      setLoadError(err.message || 'Failed to load batch student roster.');
       toast.error('Failed to load students.');
     }
   };
@@ -107,6 +119,13 @@ export default function MarksPage() {
       </div>
 
       <div className="page-body fade-in">
+        <ErrorBanner
+          message={loadError}
+          onRetry={() => {
+            loadTests();
+            loadStudents();
+          }}
+        />
         {currentView === 'BATCH_SELECT' && (
           <BatchSelectView
             stream={stream} setStream={setStream}
@@ -353,9 +372,13 @@ function EnterMarksView({ tests, students }) {
   const [markData, setMarkData] = useState({}); // { studentId: { subjectName: value, is_absent: boolean } }
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
   const [localSavedAt, setLocalSavedAt] = useState(null);
   const navigate = useNavigate();
+
+  useUnsavedChangesWarning(isDirty);
 
   const selectedTest = tests.find(t => t.id === selectedTestId);
 
@@ -365,6 +388,8 @@ function EnterMarksView({ tests, students }) {
     const fetchEntries = async () => {
       setLoading(true);
       setDraftRestored(false);
+      setIsDirty(false);
+      setValidationError('');
       try {
         const entries = await getMarkEntries(selectedTestId);
         const nextData = {};
@@ -396,6 +421,7 @@ function EnterMarksView({ tests, students }) {
                 }
               });
               setDraftRestored(true);
+              setIsDirty(true);
               setLocalSavedAt(parsedDraft.updatedAt || null);
             }
           }
@@ -421,6 +447,8 @@ function EnterMarksView({ tests, students }) {
   };
 
   const handleMarkChange = (studentId, subjectName, value) => {
+    setIsDirty(true);
+    setValidationError('');
     setMarkData(prev => {
       const updated = {
         ...prev,
@@ -438,6 +466,8 @@ function EnterMarksView({ tests, students }) {
   };
 
   const handleAbsentChange = (studentId, checked) => {
+    setIsDirty(true);
+    setValidationError('');
     setMarkData(prev => {
       const updated = {
         ...prev,
@@ -452,14 +482,20 @@ function EnterMarksView({ tests, students }) {
   };
 
   const handleSave = async () => {
+    setValidationError('');
     // Validate bounds
     for (const st of students) {
       if (markData[st.id]?.is_absent) continue; // skip validation if absent
 
       for (const sub of selectedTest.subjects) {
-        const val = Number(markData[st.id]?.marks[sub.name]);
-        if (val > sub.maxMarks || val < 0) {
-          return toast.error(`Invalid mark for ${st.name} in ${sub.name}. Max is ${sub.maxMarks}.`);
+        const raw = markData[st.id]?.marks[sub.name];
+        if (raw !== '' && raw !== undefined && raw !== null) {
+          const val = Number(raw);
+          if (Number.isNaN(val) || val > sub.maxMarks || val < 0) {
+            const msg = `Invalid mark for ${st.name} in ${sub.name}. Allowed range is 0 to ${sub.maxMarks}.`;
+            setValidationError(msg);
+            return toast.error(msg);
+          }
         }
       }
     }
@@ -473,6 +509,7 @@ function EnterMarksView({ tests, students }) {
       }));
 
       await saveMarkEntries(selectedTestId, entriesToSave);
+      setIsDirty(false);
       try {
         localStorage.removeItem(`bgs_marks_draft_${selectedTestId}`);
         setDraftRestored(false);
@@ -489,19 +526,28 @@ function EnterMarksView({ tests, students }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="card">
-        <label className="form-label">Select Test</label>
-        <select className="form-select" value={selectedTestId} onChange={e => setSelectedTestId(e.target.value)}>
+        <label htmlFor="marks-select-test" className="form-label">Select Test</label>
+        <select id="marks-select-test" className="form-select" value={selectedTestId} onChange={e => setSelectedTestId(e.target.value)}>
           <option value="">-- Choose Test --</option>
           {tests.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
+        {validationError && (
+          <div role="alert" style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: 'var(--status-error-bg)', color: '#991B1B', fontSize: 13, fontWeight: 600 }}>
+            {validationError}
+          </div>
+        )}
       </div>
 
+      {selectedTestId && loading && (
+        <SkeletonList rows={5} />
+      )}
+
       {selectedTestId && !loading && students.length === 0 && (
-        <div className="card empty-state">
-          <Users className="empty-state-icon" size={48} />
-          <h3 className="empty-state-title">No Students Found</h3>
-          <p className="empty-state-text">Add students to this class in the database first.</p>
-        </div>
+        <EmptyState
+          icon={Users}
+          title="No Students Found"
+          description="Add students to this class in Student Management before entering test marks."
+        />
       )}
 
       {selectedTestId && !loading && students.length > 0 && (

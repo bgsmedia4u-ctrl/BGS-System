@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
+import { SkeletonList, EmptyState, ErrorBanner } from '../components/StateViews';
 import { supabase } from '../api/supabase';
 import { Users, UserPlus, Search, Filter, Briefcase, Mail, Phone } from 'lucide-react';
 import '../layout.css';
@@ -8,6 +9,7 @@ export default function StaffManagementPage() {
   const [activeTab, setActiveTab] = useState('directory');
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
@@ -16,34 +18,44 @@ export default function StaffManagementPage() {
 
   async function fetchStaff() {
     setLoading(true);
+    setLoadError('');
     try {
-      const { data } = await supabase.from('profiles').select('*');
+      const { data, error } = await supabase.from('profiles').select('*');
+      if (error) throw error;
       setStaffList(data || []);
     } catch (e) {
+      console.error(e);
       setStaffList([]);
+      setLoadError(e.message || 'Unable to load institutional staff roster.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   const filteredStaff = staffList.filter(s => s.name?.toLowerCase().includes(searchTerm.toLowerCase()) || s.email?.toLowerCase().includes(searchTerm.toLowerCase()));
 
   const renderDirectory = () => (
     <div style={{ background: 'var(--bg-surface)', padding: 24, borderRadius: 16, border: '1px solid var(--border-color)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
+      <ErrorBanner message={loadError} onRetry={fetchStaff} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div className="search-bar" style={{ width: '100%', maxWidth: 320 }}>
           <Search size={18} className="header-icon" />
-          <input type="text" placeholder="Search staff members..." className="search-input" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+          <input type="text" aria-label="Search staff members" placeholder="Search staff members..." className="search-input" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <button style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '8px 16px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <Filter size={16} /> Filter
+          <button type="button" style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '8px 16px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <Filter size={16} aria-hidden="true" /> Filter
           </button>
-          <button style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <Briefcase size={16} /> Export
+          <button type="button" style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <Briefcase size={16} aria-hidden="true" /> Export
           </button>
         </div>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      {loading ? (
+        <SkeletonList rows={5} />
+      ) : filteredStaff.length > 0 ? (
+      <div className="table-responsive">
+      <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={{ borderBottom: '2px solid var(--border-color)' }}>
             <th style={{ textAlign: 'left', padding: '12px 16px', color: 'var(--text-muted)' }}>Emp ID</th>
@@ -55,8 +67,7 @@ export default function StaffManagementPage() {
           </tr>
         </thead>
         <tbody>
-          {filteredStaff.length > 0 ? (
-            filteredStaff.map((staff, i) => (
+          {filteredStaff.map((staff, i) => (
               <tr key={staff.id || i} style={{ borderBottom: '1px solid var(--border-color)' }}>
                 <td style={{ padding: '16px', fontWeight: 600 }}>{staff.id?.substring(0, 8) || 'EMP-000'}</td>
                 <td style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -81,19 +92,22 @@ export default function StaffManagementPage() {
                   }}>{staff.status || 'Active'}</span>
                 </td>
                 <td style={{ padding: '16px' }}>
-                  <button style={{ background: 'var(--bg-surface-hover)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem' }}>View Profile</button>
+                  <button type="button" style={{ background: 'var(--bg-surface-hover)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem' }}>View Profile</button>
                 </td>
               </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan="6" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                No staff records found in database.
-              </td>
-            </tr>
-          )}
+            ))}
         </tbody>
       </table>
+      </div>
+      ) : (
+        <EmptyState
+          icon={Users}
+          title={searchTerm ? 'No Staff Members Match Your Search' : 'No Staff Records Found'}
+          description={searchTerm ? 'Try adjusting your search keywords or clear the filter.' : 'No staff profiles have been added to the directory yet.'}
+          actionLabel={searchTerm ? 'Clear Search' : undefined}
+          onAction={searchTerm ? () => setSearchTerm('') : undefined}
+        />
+      )}
     </div>
   );
 

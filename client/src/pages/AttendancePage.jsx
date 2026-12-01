@@ -2,12 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
+import { SkeletonList, EmptyState, ErrorBanner } from '../components/StateViews';
 import { getStudentsByBatch } from '../api/marksService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAttendanceSession, getAttendanceRecords, saveAttendance } from '../api/attendanceService';
 import { calculateAttendanceStats, getNextAttendanceStatus, normalizeAttendanceStatus } from '../utils/attendanceUtils';
 import { enqueueAttendance, getQueuedAttendance, flushAttendanceQueue } from '../utils/offlineAttendanceQueue';
+import { readStorageJson, writeStorageJson } from '../utils/storageUtils';
 import { 
   Users, 
   Printer, 
@@ -43,17 +45,23 @@ export default function AttendancePage() {
   // Views: 'BATCH_SELECT', 'MARK_ATTENDANCE', 'PRINT_VIEW'
   const [currentView, setCurrentView] = useState(() => (paramCls && paramDate) ? 'MARK_ATTENDANCE' : 'BATCH_SELECT');
   
-  // Batch state
-  const [stream, setStream] = useState(paramStream || 'Science');
-  const [year, setYear] = useState(paramYear || '1st Year');
-  const [cls, setCls] = useState(paramCls || '');
-  const [date, setDate] = useState(paramDate || new Date().toISOString().split('T')[0]);
+  // Batch state (persisted in localStorage when not overridden by URL params)
+  const savedBatch = useMemo(() => readStorageJson('bgs_attendance_filters', {}), []);
+  const [stream, setStream] = useState(paramStream || savedBatch.stream || 'Science');
+  const [year, setYear] = useState(paramYear || savedBatch.year || '1st Year');
+  const [cls, setCls] = useState(paramCls || savedBatch.cls || '');
+  const [date, setDate] = useState(paramDate || savedBatch.date || new Date().toISOString().split('T')[0]);
   
+  useEffect(() => {
+    writeStorageJson('bgs_attendance_filters', { stream, year, cls, date });
+  }, [stream, year, cls, date]);
+
   // Data state
   const [students, setStudents] = useState([]);
   const [attendanceData, setAttendanceData] = useState({});
   const [isExistingSession, setIsExistingSession] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
@@ -107,6 +115,7 @@ export default function AttendancePage() {
   const loadData = async (sStream = stream, sYear = year, sCls = cls, sDate = date) => {
     if (!sCls) return;
     setLoading(true);
+    setLoadError('');
     try {
       const studentsData = await getStudentsByBatch(sStream, sYear, sCls);
       setStudents(studentsData);
@@ -137,6 +146,7 @@ export default function AttendancePage() {
       setAttendanceData(nextData);
     } catch (err) {
       console.error(err);
+      setLoadError(err.message || 'Failed to load attendance roster.');
       toast.error('Failed to load attendance roster.');
     } finally {
       setLoading(false);
@@ -335,27 +345,20 @@ export default function AttendancePage() {
         )}
 
         {/* VIEW 2: MARK / EDIT ATTENDANCE */}
-        {currentView === 'MARK_ATTENDANCE' && !loading && students.length === 0 && (
-          <div className="card empty-state" style={{ padding: 48, textAlign: 'center' }}>
-            <Users className="empty-state-icon" size={48} style={{ color: 'var(--maroon-900)', opacity: 0.4, margin: '0 auto 16px auto' }} />
-            <h3 className="empty-state-title" style={{ margin: '0 0 8px 0' }}>No Students Registered</h3>
-            <p className="empty-state-text" style={{ color: 'var(--text-muted)', maxWidth: 420, margin: '0 auto 20px auto' }}>
-              No students are currently registered in {stream} ({year}) - {cls}. Use the Student Management page to register students.
-            </p>
-            <button
-              onClick={() => navigate('/students')}
-              style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
-            >
-              Go to Student Registration
-            </button>
-          </div>
+        <ErrorBanner message={loadError} onRetry={() => loadData(stream, year, cls, date)} />
+
+        {currentView === 'MARK_ATTENDANCE' && !loading && !loadError && students.length === 0 && (
+          <EmptyState
+            icon={Users}
+            title="No Students Registered"
+            description={`No students are currently registered in ${stream} (${year}) - ${cls}. Use the Student Management page to register students.`}
+            actionLabel="Go to Student Registration"
+            onAction={() => navigate('/students')}
+          />
         )}
 
         {currentView === 'MARK_ATTENDANCE' && loading && (
-          <div className="loading-spinner" style={{ padding: 60, textAlign: 'center' }}>
-            <div className="spinner" style={{ margin: '0 auto 12px auto' }} />
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading batch attendance roster...</div>
-          </div>
+          <SkeletonList rows={5} />
         )}
 
         {currentView === 'MARK_ATTENDANCE' && !loading && students.length > 0 && (

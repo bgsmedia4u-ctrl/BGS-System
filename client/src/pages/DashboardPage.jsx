@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../api/supabase';
 import { getRecentReports, getReportsForWeek } from '../api/reportService';
 import { getWeekStart, formatDateISO, formatWeekLabel } from '../utils/week';
 import { aggregateDailyReportsToWeekly, parseTopicsCovered } from '../utils/reportAggregation';
@@ -11,6 +12,7 @@ import { getTeacherLeaves, getAllPendingLeaves } from '../api/leaveService';
 import { getOrgWideSyllabusStats } from '../api/syllabusService';
 import Layout from '../components/Layout';
 import { Modal } from '../components/Modal';
+import { SkeletonList, ErrorBanner } from '../components/StateViews';
 import GaugeCard from '../components/GaugeCard';
 import TrendLine from '../components/TrendLine';
 import {
@@ -39,11 +41,13 @@ export default function DashboardPage() {
   const [reports, setReports] = useState([]);
   const [thisWeekReports, setThisWeekReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [phone, setPhone] = useState('');
   const [announcements, setAnnouncements] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [todaySchedule, setTodaySchedule] = useState([]);
+  const [nextMeeting, setNextMeeting] = useState(null);
   const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
   const [syllabusPercent, setSyllabusPercent] = useState(0);
 
@@ -62,6 +66,7 @@ export default function DashboardPage() {
 
   async function fetchData() {
     setLoading(true);
+    setLoadError('');
     try {
       if (user?.id) {
         try {
@@ -96,6 +101,21 @@ export default function DashboardPage() {
         }
 
         try {
+          const todayIso = formatDateISO(new Date());
+          const { data: meetingsData } = await supabase
+            .from('meetings')
+            .select('id, title, meeting_date, start_time, location')
+            .gte('meeting_date', todayIso)
+            .order('meeting_date', { ascending: true })
+            .order('start_time', { ascending: true })
+            .limit(1);
+          setNextMeeting(meetingsData?.[0] || null);
+        } catch (e) {
+          console.warn('Could not fetch upcoming meeting:', e);
+          setNextMeeting(null);
+        }
+
+        try {
           const leavesData = profile?.role === 'admin' ? await getAllPendingLeaves() : await getTeacherLeaves(user.id);
           const pendingCount = (leavesData || []).filter(l => l.status === 'pending').length;
           setPendingLeavesCount(pendingCount);
@@ -107,6 +127,7 @@ export default function DashboardPage() {
         setReports([]);
         setTasks([]);
         setTodaySchedule([]);
+        setNextMeeting(null);
         setPendingLeavesCount(0);
       }
 
@@ -127,6 +148,7 @@ export default function DashboardPage() {
       }
     } catch (err) {
       console.error('Dashboard fetch error:', err);
+      setLoadError(err.message || 'Failed to load dashboard summary.');
     } finally {
       setLoading(false);
     }
@@ -161,6 +183,7 @@ export default function DashboardPage() {
   }
 
   const weekStart = getWeekStart(new Date());
+  const todayIso = formatDateISO(new Date());
   const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label, offset) => {
     const d = new Date(weekStart);
     d.setDate(d.getDate() + offset);
@@ -169,12 +192,20 @@ export default function DashboardPage() {
     return { label, iso, report: rep, isSaturday: offset === 5 };
   });
   const weeklyConsolidated = aggregateDailyReportsToWeekly(thisWeekReports);
+  const todayReport = thisWeekReports.find(r => r.report_date === todayIso) || reports.find(r => r.report_date === todayIso) || null;
+  const todayTeachingClasses = todaySchedule.filter(
+    s => s.subject && s.subject !== 'Free Hour' && s.subject !== 'Preparation Time'
+  );
 
   if (loading) {
     return (
       <Layout>
-        <div className="loading-spinner">
-          <div className="spinner" />
+        <div className="page-header">
+          <h1 className="page-title" style={{ fontSize: 30, fontWeight: 600, color: 'var(--text-main)' }}>Workspace Overview</h1>
+          <p className="page-subtitle">Loading your classes, reports, and schedule...</p>
+        </div>
+        <div className="page-body">
+          <SkeletonList rows={5} />
         </div>
       </Layout>
     );
@@ -203,6 +234,79 @@ export default function DashboardPage() {
       </div>
 
       <div className="page-body fade-in">
+        <ErrorBanner message={loadError} onRetry={fetchData} />
+
+        {/* Today's Next Actions (Top Priority Strip) */}
+        <section aria-label="Today's Next Actions" style={{ marginBottom: 28 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--maroon-900)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Target size={18} aria-hidden="true" /> Today&apos;s Next Actions
+            </h2>
+            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{todayIso}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
+            <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12, borderLeft: '4px solid var(--maroon-900)' }}>
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  1. Class Attendance
+                </div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
+                  {todayTeachingClasses.length > 0
+                    ? `${todayTeachingClasses.length} class${todayTeachingClasses.length === 1 ? '' : 'es'} scheduled today`
+                    : 'Ready to mark attendance'}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                  {todayTeachingClasses.length > 0
+                    ? todayTeachingClasses.slice(0, 2).map(c => `${c.subject} (${c.class})`).join(', ')
+                    : 'Open batch roster for Present / Absent / Leave'}
+                </div>
+              </div>
+              <Link to="/attendance" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>
+                Mark Attendance <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12, borderLeft: `4px solid ${todayReport?.status === 'submitted' ? 'var(--status-success)' : '#D97706'}` }}>
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  2. Daily / Weekly Report
+                </div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
+                  {todayReport?.status === 'submitted'
+                    ? 'Submitted for Today'
+                    : todayReport
+                      ? 'Draft Saved — Ready to Submit'
+                      : 'Pending Submission'}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                  {todayReport?.subject ? `Subject: ${todayReport.subject}` : 'Record topics covered, CET/NEET/JEE & challenges'}
+                </div>
+              </div>
+              <Link to={`/report/${todayIso}`} className={todayReport?.status === 'submitted' ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'} style={{ alignSelf: 'flex-start' }}>
+                {todayReport?.status === 'submitted' ? 'View Report' : todayReport ? 'Continue Draft' : 'Fill Report'} <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12, borderLeft: '4px solid var(--gold-500)' }}>
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  3. Scheduled Meeting
+                </div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
+                  {nextMeeting ? nextMeeting.title : 'No upcoming meetings'}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                  {nextMeeting
+                    ? `${nextMeeting.meeting_date}${nextMeeting.start_time ? ` • ${nextMeeting.start_time}` : ''}${nextMeeting.location ? ` • ${nextMeeting.location}` : ''}`
+                    : 'Check institutional announcements & meeting schedule'}
+                </div>
+              </div>
+              <Link to="/meetings" className="btn btn-secondary btn-sm" style={{ alignSelf: 'flex-start' }}>
+                View Meetings <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </section>
         {/* Announcements Banner */}
         {announcements.length > 0 && (
           <div style={{ marginBottom: 32 }}>

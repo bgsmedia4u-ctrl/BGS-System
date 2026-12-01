@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getReportByDate, saveReport } from '../api/reportService';
@@ -7,6 +7,8 @@ import { getTeacherAssignments, getAssignmentProgressWithMaster, saveChapterProg
 import { getWeekStart, formatWeekLabel, formatDateISO } from '../utils/week';
 import { isSaturdayDate } from '../utils/reportAggregation';
 import Layout from '../components/Layout';
+import { SkeletonList } from '../components/StateViews';
+import { useUnsavedChangesWarning } from '../hooks/useFormUx';
 import {
   Save,
   Send,
@@ -197,9 +199,13 @@ export default function ReportFormPage() {
   const [reportDate, setReportDate] = useState(dateParam || new Date().toISOString().split('T')[0]);
   const [reportId, setReportId] = useState(null);
   const [status, setStatus] = useState('draft');
+  const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [localDraftSavedAt, setLocalDraftSavedAt] = useState(null);
   const [hasRestoredLocalDraft, setHasRestoredLocalDraft] = useState(false);
   const [subject, setSubject] = useState('');
+
+  useUnsavedChangesWarning(hasUnsavedEdits && status !== 'submitted');
 
   // Last Week
   const [topicsCovered, setTopicsCovered] = useState([]);
@@ -512,12 +518,20 @@ export default function ReportFormPage() {
       console.error(err);
       toast.error('Failed to load report for this date');
     } finally {
+      setHasUnsavedEdits(false);
       setLoading(false);
     }
   }
 
   const handleSave = async (newStatus = 'draft') => {
     if (status === 'submitted') return; // Cannot edit
+
+    setValidationError('');
+    if (newStatus === 'submitted' && !subject.trim()) {
+      setValidationError('Please enter your Teaching Subject before submitting your report.');
+      toast.error('Subject is required before submitting');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -592,6 +606,8 @@ export default function ReportFormPage() {
       }
 
       setStatus(newStatus);
+      setHasUnsavedEdits(false);
+      setValidationError('');
       try {
         localStorage.removeItem(`bgs_report_draft_${user.id}_${reportDate}`);
         setHasRestoredLocalDraft(false);
@@ -641,13 +657,26 @@ export default function ReportFormPage() {
     checkedChapterKeys
   ]);
 
+  // Mark form dirty when the user edits core report fields after loading completes
+  useEffect(() => {
+    if (!loading && reportId !== undefined) {
+      if (subject || topicsCovered.length > 0 || challenges.trim()) {
+        setHasUnsavedEdits(true);
+      }
+    }
+  }, [loading, reportId, subject, topicsCovered, challenges, isNonTeaching, nonTeachingTasks]);
+
   const isReadOnly = status === 'submitted';
 
   if (loading && !reportId) {
     return (
       <Layout>
-        <div className="loading-spinner" style={{ minHeight: '60vh' }}>
-          <div className="spinner" />
+        <div className="page-header">
+          <h1 className="page-title">Daily &amp; Weekly Teaching Report</h1>
+          <p className="page-subtitle">Loading your teaching report...</p>
+        </div>
+        <div className="page-body">
+          <SkeletonList rows={5} />
         </div>
       </Layout>
     );
@@ -691,10 +720,10 @@ export default function ReportFormPage() {
                 <Sparkles size={16} /> Auto-fill Timetable ({timetableEntries.length})
               </button>
             )}
-            <button className="btn btn-secondary" onClick={() => handleSave('draft')} disabled={saving}>
+            <button type="button" className="btn btn-secondary" onClick={() => handleSave('draft')} disabled={saving}>
               <Save size={16} /> Save Draft
             </button>
-            <button className="btn btn-primary" onClick={() => handleSave('submitted')} disabled={saving}>
+            <button type="button" className="btn btn-primary" onClick={() => handleSave('submitted')} disabled={saving}>
               <Send size={16} /> Submit
             </button>
           </div>
@@ -702,6 +731,12 @@ export default function ReportFormPage() {
       </div>
 
       <div className="page-body fade-in">
+        {validationError && (
+          <div role="alert" style={{ padding: 14, background: 'var(--status-error-bg)', border: '1px solid #FCA5A5', borderRadius: 8, marginBottom: 18, color: '#991B1B', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AlertCircle size={18} aria-hidden="true" />
+            <span>{validationError}</span>
+          </div>
+        )}
         {isReadOnly && (
           <div style={{ padding: 16, background: 'var(--status-warning-bg)', border: '1px solid rgba(251, 191, 36, 0.3)', borderRadius: 8, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 12, color: 'var(--status-warning-text)' }}>
             <AlertCircle size={20} />

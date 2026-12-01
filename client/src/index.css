@@ -729,9 +729,10 @@ img {
 }
 
 .table thead {
-  background: var(--navy-800);
+  background: var(--bg-surface-hover);
   position: sticky;
   top: 0;
+  z-index: 2;
 }
 
 .table th {
@@ -741,7 +742,8 @@ img {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-secondary);
+  color: var(--text-main);
+  background: var(--bg-surface-hover);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -1470,7 +1472,7 @@ img {
     display: block !important;
   }
   /* Hide sidebar and header */
-  .sidebar, .page-header, .no-print, .mobile-menu-btn {
+  .sidebar, .page-header, .no-print, .mobile-menu-btn, .top-header, .skip-link, .notification-dropdown, .modal-backdrop {
     display: none !important;
   }
   

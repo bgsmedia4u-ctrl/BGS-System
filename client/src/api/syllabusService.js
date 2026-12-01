@@ -492,41 +492,7 @@ export async function getConsolidatedPrincipalProgress() {
 }
 
 
-// ─── 5. LEGACY SUPPORT & ORG-WIDE STATS ───
-export async function getSyllabus(stream, year, classVal) {
-  try {
-    const { data: modules } = await supabase
-      .from('syllabus_modules')
-      .select('*')
-      .eq('stream', stream)
-      .eq('year', year)
-      .eq('class', classVal);
-    
-    if (!modules || modules.length === 0) return [];
-    
-    const { data: progress } = await supabase.from('syllabus_progress').select('*');
-    const progressMap = {};
-    if (progress) progress.forEach(p => { progressMap[p.module_id] = p; });
-
-    return modules.map(m => ({
-      ...m,
-      progress: progressMap[m.id] || { status: 'not_started', completion_date: null }
-    }));
-  } catch (_) {
-    return [];
-  }
-}
-
-export async function updateSyllabusProgress(moduleId, teacherId, status) {
-  const completionDate = status === 'completed' ? new Date().toISOString().split('T')[0] : null;
-  const { data, error } = await supabase
-    .from('syllabus_progress')
-    .upsert({ module_id: moduleId, teacher_id: teacherId, status: status, completion_date: completionDate }, { onConflict: 'module_id,teacher_id' })
-    .select().single();
-  if (error) throw error;
-  return data;
-}
-
+// ─── 5. ORG-WIDE STATS ───
 export async function createSyllabusModule(data, userRole) {
   if (userRole !== 'admin') throw new Error('Only admins can create syllabus modules.');
   const { data: res, error } = await supabase.from('syllabus_modules').insert([data]).select().single();
@@ -547,13 +513,7 @@ export async function getOrgWideSyllabusStats() {
       const perc = totalCh > 0 ? Math.round((completedCh / totalCh) * 100) : 0;
       return { total: totalCh, completed: completedCh, percentage: perc };
     }
-
-    // Fallback to old table if no new assignments yet
-    const { data: modules } = await supabase.from('syllabus_modules').select('id');
-    const { data: progress } = await supabase.from('syllabus_progress').select('module_id, status').eq('status', 'completed');
-    const total = modules ? modules.length : 0;
-    const completed = progress ? progress.length : 0;
-    return { total, completed, percentage: total > 0 ? Math.round((completed / total) * 100) : 0 };
+    return { total: 0, completed: 0, percentage: 0 };
   } catch (_) {
     return { total: 0, completed: 0, percentage: 0 };
   }

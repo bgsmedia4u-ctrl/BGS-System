@@ -11,7 +11,7 @@ export default function AdminLoginPage() {
 
   // If already logged in as admin, redirect directly
   if (!loading && user && profile?.role === 'admin') {
-    return <Navigate to="/admin-portal" replace />;
+    return <Navigate to="/admin" replace />;
   }
 
   async function handleAdminLogin() {

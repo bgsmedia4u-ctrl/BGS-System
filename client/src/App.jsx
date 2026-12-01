@@ -10,7 +10,6 @@ import AdminLoginPage from './pages/AdminLoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import ReportFormPage from './pages/ReportFormPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminExportPage from './pages/AdminExportPage';
 import AdminPortalPage from './pages/AdminPortalPage';
 import AttendancePage from './pages/AttendancePage';
@@ -73,7 +72,7 @@ function App() {
           <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
           
           {/* Protected Admin Routes (sidebar-based) */}
-          <Route path="/admin" element={<AdminRoute><AdminDashboardPage /></AdminRoute>} />
+          <Route path="/admin" element={<AdminRoute><AdminPortalPage /></AdminRoute>} />
           <Route path="/admin/attendance" element={<AdminRoute><AdminAttendanceDashboard /></AdminRoute>} />
           <Route path="/students" element={<ProtectedRoute allowAdmin={true}><StudentManagementPage /></ProtectedRoute>} />
           <Route path="/personnel" element={<AdminRoute><StaffManagementPage /></AdminRoute>} />
@@ -81,8 +80,8 @@ function App() {
           <Route path="/admin/export" element={<AdminRoute><AdminExportPage /></AdminRoute>} />
           <Route path="/admin/timetable" element={<AdminRoute><TimetablePage isAdmin={true} /></AdminRoute>} />
           <Route path="/admin/tasks" element={<AdminRoute><TasksPage isAdmin={true} /></AdminRoute>} />
-          {/* Separate Standalone Admin Portal */}
-          <Route path="/admin-portal" element={<AdminRoute><AdminPortalPage /></AdminRoute>} />
+          {/* Redirect legacy /admin-portal to canonical /admin */}
+          <Route path="/admin-portal" element={<Navigate to="/admin" replace />} />
           
           {/* Institutional & Legal Pages */}
           <Route path="/settings" element={<ProtectedRoute allowAdmin={true}><SettingsPage /></ProtectedRoute>} />

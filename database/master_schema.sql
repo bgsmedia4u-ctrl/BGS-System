@@ -462,15 +462,8 @@ CREATE TABLE public.syllabus_modules (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE TABLE public.syllabus_progress (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    module_id UUID REFERENCES public.syllabus_modules(id) ON DELETE CASCADE NOT NULL,
-    teacher_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
-    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
-    status syllabus_status DEFAULT 'not_started' NOT NULL,
-    completion_date DATE,
-    UNIQUE(module_id, teacher_id)
-);
+-- Note: Legacy public.syllabus_progress was retired in 202612010006_syllabus_cleanup.sql
+-- in favor of public.teacher_syllabus_progress (Section 16).
 
 
 -- ═══════════════════════════════════════════════════
@@ -529,7 +522,6 @@ ALTER TABLE public.meetings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meeting_attendees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.leave_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.syllabus_modules ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.syllabus_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.timetable ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teacher_tasks ENABLE ROW LEVEL SECURITY;
 
@@ -726,17 +718,6 @@ CREATE POLICY "Admins can update modules" ON public.syllabus_modules
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
--- ─── 14m. Syllabus Progress ───
--- Source: schema_updates_v2.sql
-CREATE POLICY "Anyone can view progress" ON public.syllabus_progress
-    FOR SELECT USING (auth.role() = 'authenticated');
-
-CREATE POLICY "Teachers can insert own progress" ON public.syllabus_progress
-    FOR INSERT WITH CHECK (auth.uid() = teacher_id);
-
-CREATE POLICY "Teachers can update own progress" ON public.syllabus_progress
-    FOR UPDATE USING (auth.uid() = teacher_id);
-
 -- ─── 14n. Timetable ───
 CREATE POLICY "Anyone can view timetable" ON public.timetable
     FOR SELECT USING (true);
@@ -930,16 +911,11 @@ CREATE INDEX IF NOT EXISTS idx_notification_log_created_at ON public.notificatio
 -- They are NOT used by any current application code (the app runs on the
 -- legacy tables above). Spec 02 will migrate profiles → persons/employees/students.
 --
--- Source files (now in database/migrations/):
---   v5: schema_updates_v5_foundation.sql — organizations, institutions, RBAC,
---       persons, employees, teachers, drivers, students (new model)
---   v6: schema_updates_v6_students.sql — academic_years, classes, sections,
---       admissions, student_enrollments, student_documents
---   v7: schema_updates_v7_academic.sql — departments, courses, subjects,
---       teacher_assignments
---   v8: schema_updates_v8_transportation.sql — vehicles, routes, route_stops,
---       driver_assignments, student_transport_assignments, transport_fees,
---       gps_locations
+-- Source files (archived in database/archive/):
+--   v5: 202503010000_v5_foundation_multi_tenant.sql
+--   v6: 202503020000_v6_student_management.sql
+--   v7: 202503030000_v7_academic_system.sql
+--   v8: 202503040000_v8_transportation.sql
 --
 -- Note: v5 redefines `students` with a person_id FK — this conflicts with the
 -- legacy flat `students` table in Section 6. The legacy table is what the app

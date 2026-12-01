@@ -9,7 +9,6 @@ import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
   GraduationCap,
-  Wallet,
   Users,
   Settings,
   HelpCircle,
@@ -197,9 +196,6 @@ export default function Layout({ children }) {
               <NavLink to="/admin/timetable" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Calendar size={20} /> Timetable
               </NavLink>
-              <NavLink to="/fees" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <Wallet size={20} /> Finance
-              </NavLink>
               <NavLink to="/personnel" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Users size={20} /> Personnel
               </NavLink>
@@ -214,8 +210,8 @@ export default function Layout({ children }) {
               </NavLink>
 
               <div className="sidebar-menu-label" style={{ marginTop: 18 }}>Others</div>
-              <NavLink to="/admin-portal" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <LayoutDashboard size={20} /> Dashboard
+              <NavLink to="/admin" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <LayoutDashboard size={20} /> Admin Portal
               </NavLink>
             </>
           ) : (

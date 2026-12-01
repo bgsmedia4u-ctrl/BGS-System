@@ -26,7 +26,7 @@ export function ProtectedRoute({ children, allowAdmin = false }) {
 
   // Admins should not access the teacher portal unless explicitly allowed
   if (profile && isAdmin && !allowAdmin) {
-    return <Navigate to="/admin-portal" replace />;
+    return <Navigate to="/admin" replace />;
   }
 
   // Office staff should not access the teacher portal

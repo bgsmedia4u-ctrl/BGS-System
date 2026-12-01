@@ -10,6 +10,7 @@ import { getTeacherTimetable } from '../api/timetableService';
 import { getTeacherLeaves, getAllPendingLeaves } from '../api/leaveService';
 import { getOrgWideSyllabusStats } from '../api/syllabusService';
 import Layout from '../components/Layout';
+import { Modal } from '../components/Modal';
 import GaugeCard from '../components/GaugeCard';
 import TrendLine from '../components/TrendLine';
 import {
@@ -507,44 +508,42 @@ export default function DashboardPage() {
       </div>
 
       {/* Phone Number Modal */}
-      {showPhoneModal && (
-        <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div className="modal-content card" style={{ maxWidth: 400, width: '90%' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-              <Phone size={24} style={{ color: 'var(--gold-500)' }} />
-              <h2 className="modal-title" style={{ marginBottom: 0, fontSize: 18 }}>Add Your Phone Number</h2>
-            </div>
-            <p className="modal-text" style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 16 }}>
-              Please add your WhatsApp number so the admin can contact you for report reminders.
-            </p>
-            <form onSubmit={handlePhoneSubmit}>
-              <div className="form-group">
-                <label className="form-label">WhatsApp Number</label>
-                <input
-                  type="tel"
-                  className="form-input"
-                  placeholder="e.g. 9876543210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  autoFocus
-                />
-              </div>
-              <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => { setShowPhoneModal(false); localStorage.setItem('phone_modal_dismissed', 'true'); }}
-                >
-                  Skip
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={!phone.trim()}>
-                  Save
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showPhoneModal}
+        onClose={() => { setShowPhoneModal(false); localStorage.setItem('phone_modal_dismissed', 'true'); }}
+        title="Add Your Phone Number"
+        icon={<Phone size={20} style={{ color: 'var(--gold-500)' }} aria-hidden="true" />}
+        maxWidth={400}
+      >
+        <p className="modal-text" style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 16 }}>
+          Please add your WhatsApp number so the admin can contact you for report reminders.
+        </p>
+        <form onSubmit={handlePhoneSubmit}>
+          <div className="form-group">
+            <label htmlFor="dashboard-whatsapp-phone" className="form-label">WhatsApp Number</label>
+            <input
+              id="dashboard-whatsapp-phone"
+              type="tel"
+              className="form-input"
+              placeholder="e.g. 9876543210"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
           </div>
-        </div>
-      )}
+          <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => { setShowPhoneModal(false); localStorage.setItem('phone_modal_dismissed', 'true'); }}
+            >
+              Skip
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={!phone.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
+      </Modal>
     </Layout>
   );
 }

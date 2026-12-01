@@ -7,6 +7,7 @@ import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAllTeachers } from '../data/profileService';
 import { supabase } from '../api/supabase';
 import Layout from '../components/Layout';
+import { Modal } from '../components/Modal';
 import { Clock, Edit2, Check, X, Plus, Trash2, BookOpen, Calendar, UserCheck, MapPin, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -281,9 +282,15 @@ export default function TimetablePage({ isAdmin = false }) {
                           return (
                             <td 
                               key={day} 
-                              style={{ verticalAlign: 'middle', height: 96, padding: '10px 8px', textAign: 'center', background: entry ? (isFree ? '#F0FDF4' : '#F8FAFC') : '#FFF', borderRight: '1px solid var(--border-color)', cursor: 'pointer', transition: 'all 0.2s' }}
-                              onClick={() => handleOpenEditor(day, period, entry)}
+                              style={{ verticalAlign: 'middle', height: 96, padding: '6px', textAlign: 'center', background: entry ? (isFree ? '#F0FDF4' : '#F8FAFC') : '#FFF', borderRight: '1px solid var(--border-color)' }}
                             >
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditor(day, period, entry)}
+                                aria-label={`Edit schedule slot for ${day} ${period}: ${entry ? entry.subject : 'Empty slot'}`}
+                                className="btn-link-reset"
+                                style={{ width: '100%', height: '100%', minHeight: 76, textAlign: 'center', display: 'block', borderRadius: 10 }}
+                              >
                               {entry ? (
                                 isFree ? (
                                   <div style={{ padding: '10px', borderRadius: '10px', background: '#DCFCE7', border: '1px solid #86EFAC', color: '#15803D', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -300,10 +307,11 @@ export default function TimetablePage({ isAdmin = false }) {
                                   </div>
                                 )
                               ) : (
-                                <div style={{ height: '100%', minHeight: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed #CBD5E1', borderRadius: '8px', background: '#FAFAFA', color: '#94A3B8', fontSize: '0.8rem', fontWeight: 500 }}>
+                                <div style={{ height: '100%', minHeight: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed #CBD5E1', borderRadius: '8px', background: '#FAFAFA', color: '#64748B', fontSize: '0.8rem', fontWeight: 500 }}>
                                   + Set Slot
                                 </div>
                               )}
+                              </button>
                             </td>
                           );
                         })
@@ -318,22 +326,16 @@ export default function TimetablePage({ isAdmin = false }) {
       </div>
 
       {/* Interactive Slot Editor Modal */}
-      {activeModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0, 0, 0, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}>
-          <div className="card" style={{ width: '100%', maxWidth: 480, padding: 32, background: '#fff', borderRadius: 16, boxShadow: '0 20px 40px rgba(0,0,0,0.2)', position: 'relative', border: '1px solid var(--border-color)' }}>
-            <button 
-              onClick={handleCloseModal}
-              style={{ position: 'absolute', top: 20, right: 20, background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
-            >
-              <X size={22} />
-            </button>
-
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--maroon-900)', marginBottom: 6 }}>
-              Configure Schedule Slot
-            </h2>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 20, fontWeight: 500 }}>
-              {activeModal.day} • {activeModal.period}
-            </p>
+      <Modal
+        isOpen={Boolean(activeModal)}
+        onClose={handleCloseModal}
+        title="Configure Schedule Slot"
+        subtitle={activeModal ? `${activeModal.day} • ${activeModal.period}` : ''}
+        maxWidth={480}
+        padding={24}
+      >
+        {activeModal && (
+          <>
 
             {/* Slot Type Toggle (In Class vs Free Hour) */}
             <div style={{ marginBottom: 24 }}>
@@ -488,9 +490,9 @@ export default function TimetablePage({ isAdmin = false }) {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </Layout>
   );
 }

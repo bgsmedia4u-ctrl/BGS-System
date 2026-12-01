@@ -163,19 +163,27 @@ export default function StaffManagementPage() {
       <div className="dashboard-header" style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--maroon-900)', marginBottom: 16 }}>Personnel Management</h1>
         
-        <div style={{ display: 'flex', gap: 32, borderBottom: '1px solid var(--border-color)' }}>
-          <div 
+        <div role="tablist" aria-label="Personnel Management Tabs" style={{ display: 'flex', gap: 32, borderBottom: '1px solid var(--border-color)' }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'directory'}
             onClick={() => setActiveTab('directory')}
+            className="btn-link-reset"
             style={{ padding: '0 4px 12px', cursor: 'pointer', color: activeTab === 'directory' ? 'var(--maroon-900)' : 'var(--text-muted)', fontWeight: activeTab === 'directory' ? 600 : 500, borderBottom: activeTab === 'directory' ? '2px solid var(--maroon-900)' : '2px solid transparent' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} /> Staff Directory</div>
-          </div>
-          <div 
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} aria-hidden="true" /> Staff Directory</div>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'onboarding'}
             onClick={() => setActiveTab('onboarding')}
+            className="btn-link-reset"
             style={{ padding: '0 4px 12px', cursor: 'pointer', color: activeTab === 'onboarding' ? 'var(--maroon-900)' : 'var(--text-muted)', fontWeight: activeTab === 'onboarding' ? 600 : 500, borderBottom: activeTab === 'onboarding' ? '2px solid var(--maroon-900)' : '2px solid transparent' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><UserPlus size={18} /> Onboarding</div>
-          </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><UserPlus size={18} aria-hidden="true" /> Onboarding</div>
+          </button>
         </div>
       </div>
 

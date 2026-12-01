@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { Spinner } from '../components/StateViews';
+import { Modal } from '../components/Modal';
 import { pdfService } from '../api/pdfService';
 import toast from 'react-hot-toast';
 import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEdit, XCircle, TrendingUp, Phone, Calendar, BookOpen, BookOpenCheck, AlertTriangle, Trash2, Download, Send, Loader, Video, Plus, X, ClipboardCheck, PenLine, MessageSquare, CheckSquare, Target, UserCheck } from 'lucide-react';
@@ -992,14 +993,13 @@ export default function AdminPortalPage() {
           </>
         )}
 
-      {showMeetingModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div style={{ background: 'var(--bg-primary)', padding: 24, borderRadius: 16, width: '100%', maxWidth: 500, maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <h3 style={{ margin: 0, fontSize: 18, color: 'var(--navy-700)' }}>{editingMeeting ? 'Edit Meeting' : 'New Meeting'}</h3>
-              <button onClick={() => setShowMeetingModal(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}><X size={20}/></button>
-            </div>
-            
+      <Modal
+        isOpen={showMeetingModal}
+        onClose={() => setShowMeetingModal(false)}
+        title={editingMeeting ? 'Edit Meeting' : 'New Meeting'}
+        maxWidth={500}
+        padding={24}
+      >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={s.label}>Title</label>
@@ -1060,14 +1060,12 @@ export default function AdminPortalPage() {
             </div>
             
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24 }}>
-              <button style={s.ghostBtn} onClick={() => setShowMeetingModal(false)}>Cancel</button>
-              <button style={s.primaryBtn} onClick={saveMeeting} disabled={meetSaving}>
+              <button type="button" style={s.ghostBtn} onClick={() => setShowMeetingModal(false)}>Cancel</button>
+              <button type="button" style={s.primaryBtn} onClick={saveMeeting} disabled={meetSaving}>
                 {meetSaving ? 'Saving...' : 'Save Meeting'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
 
         {/* ══ TAB: ATTENDANCE ══ */}
         {activeTab === 'attendance' && (

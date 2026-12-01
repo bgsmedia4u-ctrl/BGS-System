@@ -3,52 +3,52 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
 import Layout from '../components/Layout';
-import { 
-  getTestsByBatch, 
-  createTest, 
-  getStudentsByBatch, 
-  getMarkEntries, 
-  saveMarkEntries 
+import {
+  getTestsByBatch,
+  createTest,
+  getStudentsByBatch,
+  getMarkEntries,
+  saveMarkEntries
 } from '../api/marksService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import { pdfService } from '../api/pdfService';
-import { 
-  BookOpen, 
-  Users, 
-  Printer, 
-  ArrowLeft, 
-  Plus, 
-  Trash2, 
-  Save, 
-  AlertCircle 
+import {
+  BookOpen,
+  Users,
+  Printer,
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Save,
+  AlertCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function MarksPage() {
   const { user } = useAuth();
-  
+
   // Views: 'BATCH_SELECT', 'ACTION_MENU', 'CREATE_TEST', 'ENTER_MARKS', 'PRINT_RESULTS'
   const [currentView, setCurrentView] = useState('BATCH_SELECT');
-  
+
   const [stream, setStream] = useState('Science');
   const [year, setYear] = useState('1st Year');
   const [cls, setCls] = useState('');
   const [departments, setDepartments] = useState([]);
   const { profile } = useAuth();
-  
+
   useEffect(() => {
     if (profile?.institution_id) {
       supabase.from('departments').select('name').eq('institution_id', profile.institution_id)
         .then(({ data }) => setDepartments(data || []));
     }
   }, [profile]);
-  
+
   // ponytail: Removed artificial admin block so admins can natively view/edit test marks (YAGNI on restrictions)
   // Data state
   const [tests, setTests] = useState([]);
   const [students, setStudents] = useState([]);
-  
+
   // Refresh tests when entering actions
   const loadTests = async () => {
     try {
@@ -84,8 +84,8 @@ export default function MarksPage() {
     <Layout>
       <div className="page-header" style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         {currentView !== 'BATCH_SELECT' && (
-          <button 
-            className="btn btn-ghost" 
+          <button
+            className="btn btn-ghost"
             onClick={() => {
               if (currentView === 'ACTION_MENU') setCurrentView('BATCH_SELECT');
               else setCurrentView('ACTION_MENU');
@@ -99,16 +99,16 @@ export default function MarksPage() {
         <div>
           <h1 className="page-title">Marks Entry</h1>
           <p className="page-subtitle">
-            {currentView === 'BATCH_SELECT' 
-              ? 'Select class batch to continue' 
+            {currentView === 'BATCH_SELECT'
+              ? 'Select class batch to continue'
               : `${stream} • ${year} • ${cls}`}
           </p>
         </div>
       </div>
-      
+
       <div className="page-body fade-in">
         {currentView === 'BATCH_SELECT' && (
-          <BatchSelectView 
+          <BatchSelectView
             stream={stream} setStream={setStream}
             year={year} setYear={setYear}
             cls={cls} setCls={setCls}
@@ -116,13 +116,13 @@ export default function MarksPage() {
             departments={departments}
           />
         )}
-        
+
         {currentView === 'ACTION_MENU' && (
           <ActionMenuView onSelectView={setCurrentView} />
         )}
 
         {currentView === 'CREATE_TEST' && (
-          <CreateTestView 
+          <CreateTestView
             stream={stream} year={year} cls={cls} userId={user?.id}
             onSuccess={() => {
               loadTests();
@@ -132,13 +132,13 @@ export default function MarksPage() {
         )}
 
         {currentView === 'ENTER_MARKS' && (
-          <EnterMarksView 
+          <EnterMarksView
             tests={tests} students={students}
           />
         )}
 
         {currentView === 'PRINT_RESULTS' && (
-          <PrintResultsView 
+          <PrintResultsView
             tests={tests} students={students} stream={stream} year={year} cls={cls}
           />
         )}
@@ -151,7 +151,7 @@ export default function MarksPage() {
 
 function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, onContinue, departments }) {
   const { classNames: classOptions } = useClasses(stream, year);
-  
+
   // Auto-select first class if options change
   useEffect(() => {
     if (classOptions.length > 0 && !classOptions.includes(cls)) {
@@ -162,10 +162,10 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, onCont
   return (
     <div className="card" style={{ maxWidth: 500, margin: '0 auto' }}>
       <h2 className="card-title" style={{ marginBottom: 20 }}>Select Batch</h2>
-      
+
       <div className="form-group">
-        <label className="form-label">Stream</label>
-        <select className="form-select" value={stream} onChange={e => setStream(e.target.value)}>
+        <label htmlFor="marks-batch-stream" className="form-label">Stream</label>
+        <select id="marks-batch-stream" className="form-select" value={stream} onChange={e => setStream(e.target.value)}>
           {departments && departments.length > 0 ? (
             departments.map(d => <option key={d.name} value={d.name}>{d.name}</option>)
           ) : (
@@ -176,18 +176,18 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, onCont
           )}
         </select>
       </div>
-      
+
       <div className="form-group">
-        <label className="form-label">Year</label>
-        <select className="form-select" value={year} onChange={e => setYear(e.target.value)}>
+        <label htmlFor="marks-batch-year" className="form-label">Year</label>
+        <select id="marks-batch-year" className="form-select" value={year} onChange={e => setYear(e.target.value)}>
           <option value="1st Year">1st Year</option>
           <option value="2nd Year">2nd Year</option>
         </select>
       </div>
 
       <div className="form-group">
-        <label className="form-label">Class</label>
-        <select className="form-select" value={cls} onChange={e => setCls(e.target.value)}>
+        <label htmlFor="marks-batch-class" className="form-label">Class</label>
+        <select id="marks-batch-class" className="form-select" value={cls} onChange={e => setCls(e.target.value)}>
           <option value="">-- Select Class --</option>
           <ClassSelectOptions classes={classOptions} />
         </select>
@@ -210,18 +210,19 @@ function ActionMenuView({ onSelectView }) {
   return (
     <div className="stats-grid">
       {actions.map(action => (
-        <div 
-          key={action.id} 
-          className="stat-card" 
-          style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 12 }}
+        <button
+          key={action.id}
+          type="button"
+          className="stat-card"
+          style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left', width: '100%' }}
           onClick={() => onSelectView(action.id)}
         >
-          <div className="stat-icon gold"><action.icon size={24} /></div>
+          <div className="stat-icon gold"><action.icon size={24} aria-hidden="true" /></div>
           <div>
             <div className="card-title">{action.title}</div>
             <div className="card-description">{action.desc}</div>
           </div>
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -250,10 +251,10 @@ function CreateTestView({ stream, year, cls, userId, onSuccess }) {
 
   const handleCreate = async () => {
     if (!testName.trim()) return toast.error('Test name is required.');
-    
+
     const validSubjects = subjects.filter(s => s.name.trim() && s.maxMarks > 0);
     if (validSubjects.length === 0) return toast.error('Add at least one valid subject with max marks > 0.');
-    
+
     if (selectedClasses.length === 0) return toast.error('Select at least one class for the test.');
 
     setLoading(true);
@@ -274,12 +275,12 @@ function CreateTestView({ stream, year, cls, userId, onSuccess }) {
   return (
     <div className="card" style={{ maxWidth: 600, margin: '0 auto' }}>
       <h2 className="card-title" style={{ marginBottom: 20 }}>Create New Test</h2>
-      
+
       <div className="form-group">
         <label className="form-label">Test Name</label>
-        <input 
-          className="form-input" 
-          placeholder="e.g. Unit Test 1" 
+        <input
+          className="form-input"
+          placeholder="e.g. Unit Test 1"
           value={testName}
           onChange={e => setTestName(e.target.value)}
         />
@@ -290,8 +291,8 @@ function CreateTestView({ stream, year, cls, userId, onSuccess }) {
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8 }}>
           {classOptions.map(c => (
             <label key={c} className="form-checkbox-group" style={{ cursor: 'pointer' }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={selectedClasses.includes(c)}
                 onChange={e => {
@@ -314,17 +315,17 @@ function CreateTestView({ stream, year, cls, userId, onSuccess }) {
         <div className="dynamic-rows">
           {subjects.map((sub, idx) => (
             <div key={idx} style={{ display: 'flex', gap: 12 }}>
-              <input 
-                className="form-input" 
-                placeholder="Subject Name" 
+              <input
+                className="form-input"
+                placeholder="Subject Name"
                 style={{ flex: 2 }}
                 value={sub.name}
                 onChange={e => handleUpdateSubject(idx, 'name', e.target.value)}
               />
-              <input 
+              <input
                 type="number"
-                className="form-input" 
-                placeholder="Max Marks" 
+                className="form-input"
+                placeholder="Max Marks"
                 style={{ flex: 1 }}
                 value={sub.maxMarks}
                 onChange={e => handleUpdateSubject(idx, 'maxMarks', e.target.value)}
@@ -367,7 +368,7 @@ function EnterMarksView({ tests, students }) {
       try {
         const entries = await getMarkEntries(selectedTestId);
         const nextData = {};
-        
+
         // Initialize with empty for all students
         students.forEach(st => {
           nextData[st.id] = { marks: {}, is_absent: false };
@@ -398,7 +399,7 @@ function EnterMarksView({ tests, students }) {
               setLocalSavedAt(parsedDraft.updatedAt || null);
             }
           }
-        } catch {}
+        } catch { }
 
         setMarkData(nextData);
       } catch (err) {
@@ -416,7 +417,7 @@ function EnterMarksView({ tests, students }) {
       const updatedAt = new Date().toISOString();
       localStorage.setItem(`bgs_marks_draft_${selectedTestId}`, JSON.stringify({ markData: nextMarkData, updatedAt }));
       setLocalSavedAt(updatedAt);
-    } catch {}
+    } catch { }
   };
 
   const handleMarkChange = (studentId, subjectName, value) => {
@@ -454,7 +455,7 @@ function EnterMarksView({ tests, students }) {
     // Validate bounds
     for (const st of students) {
       if (markData[st.id]?.is_absent) continue; // skip validation if absent
-      
+
       for (const sub of selectedTest.subjects) {
         const val = Number(markData[st.id]?.marks[sub.name]);
         if (val > sub.maxMarks || val < 0) {
@@ -470,13 +471,13 @@ function EnterMarksView({ tests, students }) {
         is_absent: markData[st.id].is_absent,
         marks: markData[st.id].is_absent ? {} : markData[st.id].marks // clear marks if absent
       }));
-      
+
       await saveMarkEntries(selectedTestId, entriesToSave);
       try {
         localStorage.removeItem(`bgs_marks_draft_${selectedTestId}`);
         setDraftRestored(false);
         setLocalSavedAt(null);
-      } catch {}
+      } catch { }
       toast.success('Marks saved successfully!');
     } catch (err) {
       toast.error('Failed to save marks.');
@@ -514,7 +515,7 @@ function EnterMarksView({ tests, students }) {
                   <th style={{ width: 80, textAlign: 'center' }}>Absent</th>
                   {selectedTest.subjects.map(sub => (
                     <th key={sub.name} style={{ textAlign: 'center' }}>
-                      {sub.name} <br/> <span style={{ fontSize: 10, opacity: 0.7 }}>({sub.maxMarks})</span>
+                      {sub.name} <br /> <span style={{ fontSize: 10, opacity: 0.7 }}>({sub.maxMarks})</span>
                     </th>
                   ))}
                 </tr>
@@ -526,15 +527,19 @@ function EnterMarksView({ tests, students }) {
                   return (
                     <tr key={st.id} className={isAbsent ? 'row-absent' : ''}>
                       <td style={{ color: 'var(--text-muted)' }}>{st.roll_number || '-'}</td>
-                      <td 
-                        style={{ fontWeight: 500, cursor: 'pointer', color: 'var(--maroon-900)', textDecoration: 'underline' }}
-                        onClick={() => navigate(`/student/${st.id}`)}
-                      >
-                        {st.name}
+                      <td style={{ fontWeight: 500 }}>
+                        <button
+                          type="button"
+                          className="btn-link-reset hover-underline"
+                          style={{ fontWeight: 600, color: 'var(--maroon-900)', textDecoration: 'underline' }}
+                          onClick={() => navigate(`/student/${st.id}`)}
+                        >
+                          {st.name}
+                        </button>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           className="form-checkbox"
                           checked={isAbsent}
                           onChange={e => handleAbsentChange(st.id, e.target.checked)}
@@ -545,7 +550,7 @@ function EnterMarksView({ tests, students }) {
                         const isOver = Number(val) > sub.maxMarks;
                         return (
                           <td key={sub.name} style={{ textAlign: 'center' }}>
-                            <input 
+                            <input
                               type="number"
                               className={`form-input mark-input ${isOver ? 'mark-error' : ''}`}
                               value={val}
@@ -562,7 +567,7 @@ function EnterMarksView({ tests, students }) {
               </tbody>
             </table>
           </div>
-          
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {draftRestored
@@ -609,12 +614,12 @@ function PrintResultsView({ tests, students, stream, year, cls }) {
   // Merge students with entries, calculate totals, and sort
   const getRankedResults = () => {
     if (!selectedTest) return [];
-    
+
     const results = students.map(st => {
       const entry = entries.find(e => e.student_id === st.id);
       let total = 0;
       const parsedMarks = {};
-      
+
       if (entry && !entry.is_absent) {
         Object.entries(entry.marks || {}).forEach(([sub, val]) => {
           const num = Number(val);
@@ -683,11 +688,11 @@ function PrintResultsView({ tests, students, stream, year, cls }) {
                   <th style={{ minWidth: 200 }}>Student Name</th>
                   {selectedTest.subjects.map(sub => (
                     <th key={sub.name} style={{ textAlign: 'center' }}>
-                      {sub.name} <br/> <span style={{ fontSize: 10, opacity: 0.8 }}>({sub.maxMarks})</span>
+                      {sub.name} <br /> <span style={{ fontSize: 10, opacity: 0.8 }}>({sub.maxMarks})</span>
                     </th>
                   ))}
                   <th style={{ textAlign: 'center', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                    Total <br/> <span style={{ fontSize: 10, opacity: 0.8 }}>({totalMaxMarks})</span>
+                    Total <br /> <span style={{ fontSize: 10, opacity: 0.8 }}>({totalMaxMarks})</span>
                   </th>
                 </tr>
               </thead>
@@ -698,25 +703,29 @@ function PrintResultsView({ tests, students, stream, year, cls }) {
                     <tr key={st.id}>
                       <td style={{ textAlign: 'center', fontWeight: 600, color: 'var(--gold-500)' }}>{rank}</td>
                       <td style={{ color: 'var(--text-muted)' }}>{st.roll_number || '-'}</td>
-                      <td 
-                        style={{ fontWeight: 500, cursor: 'pointer', color: 'var(--maroon-900)', textDecoration: 'underline' }}
-                        onClick={() => navigate(`/student/${st.id}`)}
-                      >
-                        {st.name}
+                      <td style={{ fontWeight: 500 }}>
+                        <button
+                          type="button"
+                          className="btn-link-reset hover-underline"
+                          style={{ fontWeight: 600, color: 'var(--maroon-900)', textDecoration: 'underline' }}
+                          onClick={() => navigate(`/student/${st.id}`)}
+                        >
+                          {st.name}
+                        </button>
                       </td>
-                      
+
                       {selectedTest.subjects.map(sub => {
                         let cellContent = '-';
                         if (st.is_absent) cellContent = 'AB';
                         else if (st.has_entry) cellContent = st.marks[sub.name] ?? '-';
-  
+
                         return (
                           <td key={sub.name} style={{ textAlign: 'center', color: st.is_absent ? 'var(--error)' : 'inherit' }}>
                             {cellContent}
                           </td>
                         );
                       })}
-                      
+
                       <td style={{ textAlign: 'center', fontWeight: 700, background: 'var(--bg-secondary)' }}>
                         {st.is_absent ? 'AB' : st.total_marks}
                       </td>

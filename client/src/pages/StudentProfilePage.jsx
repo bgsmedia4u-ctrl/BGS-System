@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { Modal, ConfirmDialog } from '../components/Modal';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -931,22 +932,17 @@ export default function StudentProfilePage() {
         </div>
 
         {/* ── Move Class Modal (Admin Only) ── */}
-        {isAdmin && isShiftOpen && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-            <div style={{ background: '#fff', width: '100%', maxWidth: 520, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
-              <div style={{ padding: '20px 24px', background: 'var(--maroon-900)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <ArrowRightLeft size={20} /> Move Student to Another Class
-                  </h3>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '0.82rem', opacity: 0.85 }}>Transfer {student.name} to target class while preserving all marks & attendance</p>
-                </div>
-                <button onClick={() => setIsShiftOpen(false)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-                  <X size={20} />
-                </button>
-              </div>
-
-              <form onSubmit={handleShiftSubmit} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Modal
+          isOpen={Boolean(isAdmin && isShiftOpen && student)}
+          onClose={() => setIsShiftOpen(false)}
+          title="Move Student to Another Class"
+          subtitle={student ? `Transfer ${student.name} to target class while preserving all marks & attendance` : ''}
+          icon={<ArrowRightLeft size={20} aria-hidden="true" />}
+          headerVariant="maroon"
+          maxWidth={520}
+        >
+              {student && (
+              <form onSubmit={handleShiftSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: 6 }}>Target Stream</label>
@@ -1010,49 +1006,35 @@ export default function StudentProfilePage() {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-                  <button type="button" onClick={() => setIsShiftOpen(false)} style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '10px 18px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}>
+                  <button type="button" onClick={() => setIsShiftOpen(false)} className="btn btn-ghost">
                     Cancel
                   </button>
-                  <button type="submit" disabled={shiftSubmitting || !shiftRollCheck.available} style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '10px 22px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}>
+                  <button type="submit" disabled={shiftSubmitting || !shiftRollCheck.available} className="btn btn-primary">
                     {shiftSubmitting ? 'Moving Class...' : 'Confirm Move Class'}
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
-        )}
+              )}
+        </Modal>
 
         {/* ── Permanently Delete Modal (Admin Only) ── */}
-        {isAdmin && isRemoveOpen && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-            <div style={{ background: '#fff', width: '100%', maxWidth: 440, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', padding: 24 }}>
-              <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px auto' }}>
-                <Trash2 size={24} />
-              </div>
-
-              <h3 style={{ textAlign: 'center', margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700 }}>
-                Permanently Delete Student?
-              </h3>
-
-              <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', margin: '0 0 20px 0' }}>
+        <ConfirmDialog
+          isOpen={Boolean(isAdmin && isRemoveOpen && student)}
+          onClose={() => setIsRemoveOpen(false)}
+          onConfirm={handleRemoveSubmit}
+          loading={removeSubmitting}
+          variant="danger"
+          title="Permanently Delete Student?"
+          message={
+            student ? (
+              <>
                 Are you sure you want to permanently delete <strong>{student.name}</strong> (Roll No: #{student.roll_number}) from the application?
-              </p>
-
-              <div style={{ background: '#FFF7ED', border: '1px solid #FFEDD5', padding: 12, borderRadius: 8, fontSize: '0.8rem', color: '#9A3412', marginBottom: 20 }}>
-                ⚠️ <strong>Permanent Action:</strong> This will completely delete the student record along with all their test marks and attendance records permanently from the database. This action cannot be undone.
-              </div>
-
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                <button type="button" onClick={() => setIsRemoveOpen(false)} style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}>
-                  Cancel
-                </button>
-                <button type="button" onClick={handleRemoveSubmit} disabled={removeSubmitting} style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}>
-                  {removeSubmitting ? 'Deleting...' : 'Yes, Permanently Delete'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+              </>
+            ) : ''
+          }
+          warningText="Permanent Action: This will completely delete the student record along with all their test marks and attendance records permanently from the database. This action cannot be undone."
+          confirmLabel={removeSubmitting ? 'Deleting...' : 'Yes, Permanently Delete'}
+        />
 
       </div>
     </Layout>

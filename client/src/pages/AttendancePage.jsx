@@ -502,12 +502,16 @@ export default function AttendancePage() {
                     : { bg: '#F0FDF4', border: '#86EFAC', badgeBg: '#DCFCE7', text: '#16A34A', shadow: '0 1px 3px rgba(0,0,0,0.03)' };
 
                 return (
-                  <div 
+                  <button
                     key={st.id}
+                    type="button"
                     className={`attendance-tile ${status.toLowerCase()}`}
                     onClick={() => toggleAbsent(st.id)}
+                    aria-label={`${st.name}, Roll ${st.roll_number || 'N/A'}, ${status}. Press to mark ${nextStatus}`}
                     title={`${status} — Tap to mark ${nextStatus}`}
                     style={{
+                      width: '100%',
+                      textAlign: 'left',
                       background: tileColors.bg,
                       border: `2px solid ${tileColors.border}`,
                       borderRadius: 12,
@@ -538,12 +542,12 @@ export default function AttendancePage() {
                       </div>
                     </div>
 
-                    <div className="attendance-tile-status">
+                    <div className="attendance-tile-status" aria-hidden="true">
                       <div style={{ width: 34, height: 34, borderRadius: '50%', background: tileColors.badgeBg, color: tileColors.text, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {isAbsent ? <XCircle size={22} /> : isLeave ? <Clock size={20} /> : <CheckCircle size={22} />}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

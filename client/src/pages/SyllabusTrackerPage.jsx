@@ -13,6 +13,7 @@ import {
   createSyllabusModule
 } from '../api/syllabusService';
 import Layout from '../components/Layout';
+import { Modal, ConfirmDialog } from '../components/Modal';
 import { 
   BookOpenCheck, Check, Search, Plus, Save, Trash2, RotateCcw, 
   FileSpreadsheet, Printer, ShieldCheck, UserCheck, AlertCircle, 
@@ -25,6 +26,8 @@ export default function SyllabusTrackerPage() {
   const role = profile?.role || 'teacher';
   const isAdmin = role === 'admin';
   const isPrincipal = role === 'principal' || role === 'admin';
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   // Navigation Tabs: 'my_workspace', 'principal_dashboard', 'admin_panel'
   const [activeTab, setActiveTab] = useState(() => {
@@ -215,26 +218,46 @@ export default function SyllabusTrackerPage() {
     }
   }
 
-  async function handleRemoveAssignment(assignId) {
-    if (!window.confirm('Remove this subject assignment? Teacher progress associated with it will no longer appear on dashboards.')) return;
-    try {
-      await removeSubjectAssignment(assignId, role);
-      toast.success('Assignment removed');
-      setAllAssignments(prev => prev.filter(a => a.id !== assignId));
-    } catch (err) {
-      toast.error(err.message || 'Could not remove assignment');
-    }
+  function handleRemoveAssignment(assignId) {
+    setConfirmAction({
+      title: 'Remove Subject Assignment?',
+      message: 'Teacher progress associated with this assignment will no longer appear on dashboards.',
+      confirmLabel: 'Remove assignment',
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          await removeSubjectAssignment(assignId, role);
+          toast.success('Assignment removed');
+          setAllAssignments(prev => prev.filter(a => a.id !== assignId));
+          setConfirmAction(null);
+        } catch (err) {
+          toast.error(err.message || 'Could not remove assignment');
+        } finally {
+          setConfirmLoading(false);
+        }
+      },
+    });
   }
 
-  async function handleResetProgress(assign) {
-    if (!window.confirm(`⚠️ Reset all syllabus completion records for ${assign.subject} (${assign.class_name})? This cannot be undone.`)) return;
-    try {
-      await resetTeacherProgress(assign, role);
-      toast.success('Teacher progress records reset to zero.');
-      await loadAdminPanel();
-    } catch (err) {
-      toast.error(err.message || 'Reset failed');
-    }
+  function handleResetProgress(assign) {
+    setConfirmAction({
+      title: 'Reset Syllabus Progress?',
+      message: `Reset all syllabus completion records for ${assign.subject} (${assign.class_name})? This cannot be undone.`,
+      confirmLabel: 'Reset progress',
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          await resetTeacherProgress(assign, role);
+          toast.success('Teacher progress records reset to zero.');
+          setConfirmAction(null);
+          await loadAdminPanel();
+        } catch (err) {
+          toast.error(err.message || 'Reset failed');
+        } finally {
+          setConfirmLoading(false);
+        }
+      },
+    });
   }
 
   async function handleCreateSupplement(e) {
@@ -466,18 +489,19 @@ export default function SyllabusTrackerPage() {
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 20 }}>
                     {myAssignments.map(assign => (
-                      <div 
+                      <button
                         key={assign.id}
+                        type="button"
                         onClick={() => selectAssignmentForViewing(assign)}
-                        className="card hover-card" 
-                        style={{ padding: 22, cursor: 'pointer', border: '1px solid var(--border-color)', transition: 'all 0.2s ease', position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                        className="card hover-card"
+                        style={{ padding: 22, cursor: 'pointer', border: '1px solid var(--border-color)', transition: 'all 0.2s ease', position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'left', width: '100%' }}
                       >
-                        <div>
+                        <div style={{ width: '100%' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
                             <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, background: 'var(--bg-surface-hover)', color: 'var(--maroon-900)', border: '1px solid var(--border-color)' }}>
                               {assign.academic_year} • {assign.stream}
                             </span>
-                            <ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} />
+                            <ChevronRight size={18} style={{ color: 'var(--text-secondary)' }} aria-hidden="true" />
                           </div>
                           <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-main)' }}>
                             {formatSubjectDisplay(assign)}
@@ -487,7 +511,7 @@ export default function SyllabusTrackerPage() {
                           </div>
                         </div>
 
-                        <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ width: '100%', marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: '0.82rem', color: 'var(--accent)', fontWeight: 700 }}>
                             Manage Syllabus Progress →
                           </span>
@@ -495,7 +519,7 @@ export default function SyllabusTrackerPage() {
                             Independent Data
                           </span>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -858,25 +882,16 @@ export default function SyllabusTrackerPage() {
             )}
 
             {/* Inspect Chapter Breakdown Modal (Principal Read-Only View) */}
-            {inspectingAssignment && (
-              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-                <div className="card fade-in" style={{ width: '100%', maxWidth: 750, maxHeight: '90vh', overflowY: 'auto', background: '#fff', padding: 28, borderRadius: 20, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
-                    <div>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--text-secondary)' }}>
-                        Detailed Chapter Audit
-                      </span>
-                      <h3 style={{ margin: '4px 0 0 0', fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                        {inspectingAssignment.subject} — {inspectingAssignment.teacher_name}
-                      </h3>
-                      <p style={{ margin: '4px 0 0 0', color: 'var(--maroon-900)', fontWeight: 600, fontSize: '0.9rem' }}>
-                        {inspectingAssignment.class_name} ({inspectingAssignment.academic_year} {inspectingAssignment.stream})
-                      </p>
-                    </div>
-                    <button onClick={() => setInspectingAssignment(null)} className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: '1rem', fontWeight: 700 }}>
-                      ✕
-                    </button>
-                  </div>
+            <Modal
+              isOpen={Boolean(inspectingAssignment)}
+              onClose={() => setInspectingAssignment(null)}
+              title={inspectingAssignment ? `${inspectingAssignment.subject} — ${inspectingAssignment.teacher_name}` : ''}
+              subtitle={inspectingAssignment ? `Detailed Chapter Audit • ${inspectingAssignment.class_name} (${inspectingAssignment.academic_year} ${inspectingAssignment.stream})` : ''}
+              maxWidth={750}
+              padding={24}
+            >
+              {inspectingAssignment && (
+                <>
 
                   <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: 12 }}>
                     <table className="table" style={{ margin: 0, width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
@@ -917,13 +932,13 @@ export default function SyllabusTrackerPage() {
                   </div>
 
                   <div style={{ marginTop: 24, textAlign: 'right' }}>
-                    <button onClick={() => setInspectingAssignment(null)} className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 600 }}>
+                    <button type="button" onClick={() => setInspectingAssignment(null)} className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 600 }}>
                       Close Audit Modal
                     </button>
                   </div>
-                </div>
-              </div>
-            )}
+                </>
+              )}
+            </Modal>
           </div>
         )}
 
@@ -1058,6 +1073,16 @@ export default function SyllabusTrackerPage() {
         )}
 
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={() => confirmAction?.onConfirm?.()}
+        title={confirmAction?.title}
+        message={confirmAction?.message}
+        confirmLabel={confirmAction?.confirmLabel || 'Confirm'}
+        variant="danger"
+        loading={confirmLoading}
+      />
     </Layout>
   );
 }

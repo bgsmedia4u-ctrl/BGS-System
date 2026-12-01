@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { getTasks, getAllTasks, getAllTeacherProfiles, createTask, updateTask, deleteTask } from '../api/taskService';
 import Layout from '../components/Layout';
+import { Modal, ConfirmDialog } from '../components/Modal';
 import { CheckSquare, Plus, Check, Clock, Trash2, Target, User, ChevronDown, ChevronUp, MessageSquare, AlertTriangle, Search, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -52,44 +53,13 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
   // Teacher: Update remarks modal
   const [editingTask, setEditingTask] = useState(null);
   const [editRemarks, setEditRemarks] = useState('');
-  const modalTriggerRef = useRef(null);
-  const modalRef = useRef(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const closeModal = () => {
     setEditingTask(null);
     setEditRemarks('');
-    if (modalTriggerRef.current) {
-      modalTriggerRef.current.focus();
-    }
   };
-
-  useEffect(() => {
-    if (!editingTask) return;
-    const modalEl = modalRef.current;
-    if (modalEl) {
-      const focusable = modalEl.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-      if (focusable.length > 0) focusable[0].focus();
-    }
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        closeModal();
-      } else if (e.key === 'Tab' && modalRef.current) {
-        const focusable = modalRef.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-        if (focusable.length === 0) return;
-        const firstElement = focusable[0];
-        const lastElement = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === firstElement) {
-          lastElement.focus();
-          e.preventDefault();
-        } else if (!e.shiftKey && document.activeElement === lastElement) {
-          firstElement.focus();
-          e.preventDefault();
-        }
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [editingTask]);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -185,15 +155,23 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
   }
 
   // Admin: Delete task
-  async function handleDeleteTask(taskId) {
-    if (!window.confirm('Are you sure you want to delete this task?')) return;
+  function handleDeleteTask(taskId) {
+    setDeleteConfirmId(taskId);
+  }
+
+  async function confirmDeleteTask() {
+    if (!deleteConfirmId) return;
+    setDeleteLoading(true);
     try {
-      await deleteTask(taskId);
-      setTasks(tasks.filter(t => t.id !== taskId));
+      await deleteTask(deleteConfirmId);
+      setTasks(prev => prev.filter(t => t.id !== deleteConfirmId));
+      setDeleteConfirmId(null);
       toast.success('Task deleted');
     } catch (err) {
       console.error(err);
       toast.error('Failed to delete task');
+    } finally {
+      setDeleteLoading(false);
     }
   }
 
@@ -569,7 +547,7 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
                                 <button
                                   className="btn btn-primary"
                                   style={{ flex: 1, padding: '8px 12px', fontSize: 13, minWidth: 95, background: 'var(--maroon-900)', color: '#fff', fontWeight: 600, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
-                                  onClick={(e) => { modalTriggerRef.current = e.currentTarget; setEditingTask(task); setEditRemarks(task.remarks || ''); }}
+                                  onClick={() => { setEditingTask(task); setEditRemarks(task.remarks || ''); }}
                                 >
                                   <MessageSquare size={14} /> Remarks
                                 </button>
@@ -593,36 +571,25 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
       </div>
 
       {/* ═══ REMARKS MODAL (Teacher) ═══ */}
-      {editingTask && (
-        <div 
-          ref={modalRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Update Remarks"
-          style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 1100, padding: 20
-        }}>
-          <div style={{
-            background: '#fff', borderRadius: 16, width: '100%', maxWidth: 500,
-            padding: 28, boxShadow: '0 20px 50px rgba(0,0,0,0.15)'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--maroon-900)' }}>
-                <MessageSquare size={18} style={{ verticalAlign: 'bottom', marginRight: 8 }} />
-                Update Remarks
-              </h3>
-              <button aria-label="Close modal" onClick={closeModal} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#94a3b8' }}>✕</button>
-            </div>
+      <Modal
+        isOpen={Boolean(editingTask)}
+        onClose={closeModal}
+        title="Update Remarks"
+        icon={<MessageSquare size={18} style={{ color: 'var(--maroon-900)' }} aria-hidden="true" />}
+        maxWidth={500}
+        padding={24}
+      >
+        {editingTask && (
+          <>
             <div style={{ marginBottom: 12 }}>
               <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)' }}>{editingTask.title}</div>
               {editingTask.description && (
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{editingTask.description}</div>
               )}
             </div>
+            <label htmlFor="task-remarks-textarea" className="sr-only">Task Remarks</label>
             <textarea
+              id="task-remarks-textarea"
               value={editRemarks}
               onChange={e => setEditRemarks(e.target.value)}
               placeholder="Add your progress notes, updates, or remarks..."
@@ -634,16 +601,27 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
               }}
             />
             <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 16 }}>
-              <button onClick={closeModal} style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid var(--border-color)', background: '#fff', cursor: 'pointer', fontWeight: 600, color: '#64748b' }}>
+              <button type="button" onClick={closeModal} className="btn btn-ghost">
                 Cancel
               </button>
-              <button onClick={handleSaveRemarks} style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--maroon-900)', color: '#fff', fontWeight: 700, cursor: 'pointer', boxShadow: '0 2px 8px rgba(122,26,26,0.25)' }}>
+              <button type="button" onClick={handleSaveRemarks} className="btn btn-primary">
                 Save Remarks
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteConfirmId)}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={confirmDeleteTask}
+        loading={deleteLoading}
+        variant="danger"
+        title="Delete Task?"
+        message="Are you sure you want to delete this assigned task? This cannot be undone."
+        confirmLabel="Delete task"
+      />
 
       <style>{`
         @media (max-width: 768px) {

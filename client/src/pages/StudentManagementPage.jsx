@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
-import { Spinner } from '../components/StateViews';
 import toast from 'react-hot-toast';
 import {
   getAllStudents,
@@ -726,7 +725,7 @@ export default function StudentManagementPage() {
       </div>
 
       {/* ── Metric Summary Cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 16, marginBottom: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
         <div style={{ background: 'var(--bg-surface)', padding: '16px 20px', borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ width: 44, height: 44, borderRadius: 10, background: '#FCEFEF', color: 'var(--maroon-900)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Users size={22} />
@@ -837,8 +836,8 @@ export default function StudentManagementPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Filters & Search Toolbar */}
           <div style={{ background: 'var(--bg-surface)', padding: 18, borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', flex: 1, minWidth: 0 }}>
-              <div style={{ background: '#FAFAFA', border: '1px solid var(--border-color)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 8, width: '100%', maxWidth: 260 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', flex: 1, minWidth: 280 }}>
+              <div style={{ background: '#FAFAFA', border: '1px solid var(--border-color)', borderRadius: 8, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 8, width: 260 }}>
                 <Search size={16} color="var(--text-muted)" />
                 <input
                   type="text"
@@ -955,9 +954,9 @@ export default function StudentManagementPage() {
           )}
 
           {/* Student Table */}
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div className="table-responsive">
-              <table className="table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <div style={{ background: 'var(--bg-surface)', borderRadius: 16, border: '1px solid var(--border-color)', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
                   <tr style={{ background: '#FAFAFA', borderBottom: '2px solid var(--border-color)', fontSize: '0.82rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     {isAdmin && (
@@ -982,8 +981,9 @@ export default function StudentManagementPage() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: '40px 20px', textAlign: 'center' }}>
-                        <Spinner label="Loading institutional student roster..." />
+                      <td colSpan={isAdmin ? 8 : 7} style={{ padding: '60px 20px', textAlign: 'center' }}>
+                        <div className="spinner" style={{ margin: '0 auto 12px auto' }}></div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading institutional student roster...</div>
                       </td>
                     </tr>
                   ) : filteredStudents.length > 0 ? (
@@ -1227,7 +1227,7 @@ export default function StudentManagementPage() {
           TAB 3: CLASSES & SECTIONS OVERVIEW
       ═══════════════════════════════════════════════════ */}
       {activeTab === 'classes' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 20 }}>
           {allClasses.map((cls, idx) => (
             <div key={idx} style={{ background: 'var(--bg-surface)', padding: 22, borderRadius: 16, border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <div>

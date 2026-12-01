@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { getNotificationTemplates, notifyTeachers, getNotificationLog } from '../data/notifications';
 import { getAllTeachers } from '../data/profileService';
-import { Send, Users, FileText, CheckCircle, AlertCircle, Clock, X, MessageSquare } from 'lucide-react';
+import { Send, Users, FileText, CheckCircle, AlertCircle, Clock, MessageSquare } from 'lucide-react';
+import { Modal } from './Modal';
 import toast from 'react-hot-toast';
 
 export default function NotifyTeacherModal({ isOpen, onClose }) {
@@ -100,65 +101,19 @@ export default function NotifyTeacherModal({ isOpen, onClose }) {
     }
   }
 
-  if (!isOpen) return null;
-
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1100,
-      padding: 20
-    }}>
-      <div style={{
-        background: '#ffffff',
-        border: '1px solid #e2e8f0',
-        borderRadius: 16,
-        width: '100%',
-        maxWidth: 750,
-        maxHeight: '90vh',
-        display: 'flex',
-        flexDirection: 'column',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
-        color: '#1a1515'
-      }}>
-        {/* Header */}
-        <div style={{
-          padding: '18px 24px',
-          borderBottom: '1px solid #e2e8f0',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          background: '#fdf8f8'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 8, background: '#FCEFEF', color: 'var(--maroon-900, #7A1A1A)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <MessageSquare size={20} />
-            </div>
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--maroon-900, #7A1A1A)' }}>Teacher SMS Notification</h3>
-          </div>
-          <button 
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#94a3b8',
-              cursor: 'pointer',
-              padding: 4,
-              borderRadius: 6,
-              transition: 'all 0.2s'
-            }}
-          >
-            <X size={20} />
-          </button>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Teacher SMS Notification"
+      icon={
+        <div style={{ width: 36, height: 36, borderRadius: 8, background: '#FCEFEF', color: 'var(--maroon-900, #7A1A1A)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <MessageSquare size={20} aria-hidden="true" />
         </div>
+      }
+      maxWidth={750}
+      padding={0}
+    >
 
         {/* Sub-tabs */}
         <div style={{
@@ -412,7 +367,6 @@ export default function NotifyTeacherModal({ isOpen, onClose }) {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

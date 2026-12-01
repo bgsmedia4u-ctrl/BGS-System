@@ -6,6 +6,7 @@ import { getReportByDate } from '../api/reportService';
 import { isSaturdayDate } from '../utils/reportAggregation';
 import { formatDateISO } from '../utils/week';
 import { formatRoleLabel } from '../utils/roleUtils';
+import { Modal } from './Modal';
 import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
@@ -205,14 +206,19 @@ export default function Layout({ children }) {
 
   return (
     <div className="app-layout">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       {/* Mobile Sidebar Overlay */}
-      <div className={`sidebar-overlay ${sidebarOpen ? 'open' : ''}`} onClick={() => setSidebarOpen(false)} />
+      <div className={`sidebar-overlay ${sidebarOpen ? 'open' : ''}`} aria-hidden="true" onClick={() => setSidebarOpen(false)} />
 
       {/* Left Sidebar */}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`} onClick={() => { if (window.innerWidth <= 1024) setSidebarOpen(false); }}>
         <div className="sidebar-header" style={{ position: 'relative' }}>
           {sidebarOpen && (
             <button
+              type="button"
+              aria-label="Close navigation menu"
               onClick={(e) => { e.stopPropagation(); setSidebarOpen(false); }}
               style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', padding: '6px', borderRadius: '50%', cursor: 'pointer', display: 'flex' }}
             >
@@ -310,9 +316,14 @@ export default function Layout({ children }) {
           <button className="sidebar-item" onClick={() => { window.location.href = 'mailto:shariffmudasirshariff@gmail.com'; }} style={{ cursor: 'pointer', width: '100%', background: 'transparent', border: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}>
             <HelpCircle size={20} /> Support
           </button>
-          <div className="sidebar-item" onClick={handleLogout} style={{ cursor: 'pointer', marginTop: 4 }}>
-            <LogOut size={20} /> Logout
-          </div>
+          <button
+            type="button"
+            className="sidebar-item"
+            onClick={handleLogout}
+            style={{ cursor: 'pointer', marginTop: 4, width: '100%', background: 'transparent', border: 'none', font: 'inherit', color: 'inherit', textAlign: 'left' }}
+          >
+            <LogOut size={20} aria-hidden="true" /> Logout
+          </button>
         </div>
       </aside>
 
@@ -404,7 +415,7 @@ export default function Layout({ children }) {
         </header>
 
         {/* Page Content */}
-        <main className="page-content" style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 72px)' }}>
+        <main id="main-content" tabIndex={-1} className="page-content" style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 72px)' }}>
           {saturdayReportMissing && profile?.role === 'teacher' && !location.pathname.startsWith('/report') && (
             <div style={{
               background: '#FFFBEB',
@@ -447,45 +458,45 @@ export default function Layout({ children }) {
       </div>
 
       {/* Saturday Mandatory Report Popup */}
-      {showSaturdayPopup && saturdayReportMissing && profile?.role === 'teacher' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="saturday-report-modal-title"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
-        >
-          <div style={{ background: '#fff', maxWidth: 440, width: '100%', borderRadius: 16, padding: 28, boxShadow: '0 20px 50px rgba(0,0,0,0.25)', textAlign: 'center', border: '2px solid #FDE68A' }}>
-            <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px auto' }}>
-              <FileText size={26} />
-            </div>
-            <h2 id="saturday-report-modal-title" style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--maroon-900)' }}>
-              Saturday Report Reminder
-            </h2>
-            <p style={{ margin: '0 0 20px 0', fontSize: '0.92rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-              Today is Saturday ({todayIso}). Please fill and submit your weekly teaching report. This reminder appears until your report is submitted.
-            </p>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setShowSaturdayPopup(false)}
-                style={{ background: '#F3F4F6', border: '1px solid var(--border-color)', color: 'var(--text-main)', padding: '10px 18px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
-              >
-                Remind Later
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSaturdayPopup(false);
-                  navigate(`/report/${todayIso}`);
-                }}
-                style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
-              >
-                Fill Report Now
-              </button>
-            </div>
+      <Modal
+        isOpen={Boolean(showSaturdayPopup && saturdayReportMissing && profile?.role === 'teacher')}
+        onClose={() => setShowSaturdayPopup(false)}
+        headerVariant="none"
+        maxWidth={440}
+        padding={28}
+        title="Saturday Report Reminder"
+      >
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px auto' }}>
+            <FileText size={26} aria-hidden="true" />
+          </div>
+          <h2 style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--maroon-900)' }}>
+            Saturday Report Reminder
+          </h2>
+          <p style={{ margin: '0 0 20px 0', fontSize: '0.92rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+            Today is Saturday ({todayIso}). Please fill and submit your weekly teaching report. This reminder appears until your report is submitted.
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setShowSaturdayPopup(false)}
+            >
+              Remind Later
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setShowSaturdayPopup(false);
+                navigate(`/report/${todayIso}`);
+              }}
+            >
+              Fill Report Now
+            </button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

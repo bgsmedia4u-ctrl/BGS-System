@@ -2,6 +2,10 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getReportByDate, saveReport } from '../api/reportService';
+import { getTeacherTimetable } from '../api/timetableService';
+import { getTeacherAssignments, getAssignmentProgressWithMaster, saveChapterProgressRecord } from '../api/syllabusService';
+import { getWeekStart, formatWeekLabel, formatDateISO } from '../utils/week';
+import { isSaturdayDate } from '../utils/reportAggregation';
 import Layout from '../components/Layout';
 import {
   Save,
@@ -9,7 +13,10 @@ import {
   Plus,
   Trash2,
   Calendar,
-  AlertCircle
+  AlertCircle,
+  BookOpen,
+  Sparkles,
+  CheckCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -179,10 +186,13 @@ function NonTeachingList({ data, onChange, disabled }) {
 export default function ReportFormPage() {
   const { dateParam } = useParams(); // changed from weekStart
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [timetableEntries, setTimetableEntries] = useState([]);
+  const [activeSyllabusChapters, setActiveSyllabusChapters] = useState([]);
+  const [checkedChapterKeys, setCheckedChapterKeys] = useState([]);
   
   const [reportDate, setReportDate] = useState(dateParam || new Date().toISOString().split('T')[0]);
   const [reportId, setReportId] = useState(null);
@@ -230,15 +240,93 @@ export default function ReportFormPage() {
     }
   }, [reportDate, user]);
 
+  function getDayName(isoDate) {
+    const parts = (isoDate || '').split('-').map(Number);
+    if (parts.length === 3 && !parts.some(isNaN)) {
+      return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'long' });
+    }
+    return new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  }
+
+  async function loadScheduleAndSyllabus(targetDate) {
+    try {
+      const [ttData, assignments] = await Promise.all([
+        getTeacherTimetable(user.id).catch(() => []),
+        getTeacherAssignments(user.id, profile?.role).catch(() => [])
+      ]);
+
+      const weekday = getDayName(targetDate);
+      const dayEntries = (ttData || []).filter(t => t.day_of_week === weekday);
+      setTimetableEntries(dayEntries);
+
+      const chapterItems = [];
+      for (const assign of (assignments || []).slice(0, 6)) {
+        try {
+          const chaps = await getAssignmentProgressWithMaster(assign, user.id, profile?.role);
+          (chaps || [])
+            .filter(c => c.status !== 'completed')
+            .slice(0, 4)
+            .forEach(c => {
+              chapterItems.push({
+                key: `${assign.id || assign.subject}_${assign.class_name}_${c.chapter_name}`,
+                assignment: assign,
+                chapterName: c.chapter_name,
+                status: c.status,
+                label: `${assign.class_name} (${assign.subject}): ${c.chapter_name}`
+              });
+            });
+        } catch {
+          // Ignore individual assignment load failures
+        }
+      }
+      setActiveSyllabusChapters(chapterItems);
+      return { dayEntries, assignments: assignments || [] };
+    } catch {
+      return { dayEntries: [], assignments: [] };
+    }
+  }
+
+  function applyTimetableAutoFill(dayEntries = timetableEntries, existingOnlyEmpty = false) {
+    if (!dayEntries || dayEntries.length === 0) {
+      if (!existingOnlyEmpty) toast('No timetable classes scheduled for this weekday.', { icon: 'ℹ️' });
+      return;
+    }
+    const uniqueSubjects = Array.from(new Set(dayEntries.map(e => e.subject).filter(Boolean)));
+    if (uniqueSubjects.length > 0 && (!existingOnlyEmpty || !subject)) {
+      setSubject(uniqueSubjects.join(', '));
+    }
+
+    const mappedRows = dayEntries.map(e => ({
+      class_name: `${e.year} ${e.stream} - ${e.class} (${e.subject || 'Lecture'})`,
+      topics: ''
+    }));
+    if (!existingOnlyEmpty || topicsCovered.length === 0) {
+      setTopicsCovered(mappedRows);
+      if (!existingOnlyEmpty) toast.success(`Auto-filled ${mappedRows.length} class slot(s) from timetable`);
+    }
+  }
+
+  function toggleSyllabusChapter(key) {
+    setCheckedChapterKeys(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  }
+
   async function fetchReport(targetDate) {
     setLoading(true);
     try {
-      const data = await getReportByDate(user.id, targetDate);
+      const [data, meta] = await Promise.all([
+        getReportByDate(user.id, targetDate),
+        loadScheduleAndSyllabus(targetDate)
+      ]);
 
       if (data) {
         setReportId(data.id);
         setStatus(data.status);
         setSubject(data.subject || '');
+        setCheckedChapterKeys(
+          Array.isArray(data.synced_syllabus_chapters)
+            ? data.synced_syllabus_chapters.map(c => c.key).filter(Boolean)
+            : []
+        );
         
         let parsedTopics = [];
         let parsedIsNonTeaching = false;
@@ -293,12 +381,24 @@ export default function ReportFormPage() {
         setJeeTests(data.jee_tests || []);
         setJeeDoubt(data.jee_doubt || []);
       } else {
-        // Reset form for new date
+        // Reset form for new date & auto-fill scheduled timetable classes
         setReportId(null);
         setStatus('draft');
-        setSubject('');
-        
-        setTopicsCovered([]);
+        const autoSubjects = Array.from(new Set((meta.dayEntries || []).map(e => e.subject).filter(Boolean)));
+        if (autoSubjects.length > 0) {
+          setSubject(autoSubjects.join(', '));
+        } else if (meta.assignments?.length > 0) {
+          setSubject(Array.from(new Set(meta.assignments.map(a => a.subject).filter(Boolean))).join(', '));
+        } else {
+          setSubject('');
+        }
+        setCheckedChapterKeys([]);
+
+        const autoTopics = (meta.dayEntries || []).map(e => ({
+          class_name: `${e.year} ${e.stream} - ${e.class} (${e.subject || 'Lecture'})`,
+          topics: ''
+        }));
+        setTopicsCovered(autoTopics);
         setIsNonTeaching(false);
         setNonTeachingTasks([
           { day: 'Monday', task: '' },
@@ -347,14 +447,20 @@ export default function ReportFormPage() {
         topicsToSave = JSON.stringify({ isNonTeaching: true, tasks: nonTeachingTasks });
       }
 
+      const syncedChapters = activeSyllabusChapters
+        .filter(c => checkedChapterKeys.includes(c.key))
+        .map(c => ({ key: c.key, chapterName: c.chapterName, subject: c.assignment.subject, class_name: c.assignment.class_name }));
+
       const payload = {
         user_id: user.id,
         report_date: reportDate,
+        week_start_date: formatDateISO(getWeekStart(reportDate)),
         subject: subject,
         status: newStatus,
         topics_covered: topicsToSave,
         is_on_schedule: isOnSchedule,
         challenges: challenges,
+        synced_syllabus_chapters: syncedChapters,
         
         skip_cet: skipCet,
         cet_book: cetBook,
@@ -382,6 +488,24 @@ export default function ReportFormPage() {
       const data = await saveReport(payload, reportId);
       if (!reportId) {
         setReportId(data.id);
+      }
+
+      // Unified one-step syllabus progress sync for checked chapters
+      if (checkedChapterKeys.length > 0) {
+        const toSync = activeSyllabusChapters.filter(c => checkedChapterKeys.includes(c.key));
+        await Promise.allSettled(
+          toSync.map(c =>
+            saveChapterProgressRecord(
+              c.assignment,
+              c.chapterName,
+              'completed',
+              100,
+              `Marked completed in report (${reportDate})`,
+              user.id,
+              profile?.role
+            )
+          )
+        );
       }
 
       setStatus(newStatus);
@@ -416,19 +540,35 @@ export default function ReportFormPage() {
     <Layout>
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 className="page-title">Weekly Update</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
+          <h1 className="page-title">Daily &amp; Weekly Teaching Report</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-pending">BGS PU College Sidlaghatta</span>
+            <span className="badge" style={{ background: '#F3F4F6', color: '#374151' }}>
+              Week: {formatWeekLabel(getWeekStart(reportDate))}
+            </span>
+            {isSaturdayDate(reportDate) && (
+              <span className="badge" style={{ background: '#FEF3C7', color: '#92400E', fontWeight: 700 }}>
+                Saturday Mandatory Weekly Submission
+              </span>
+            )}
             {status === 'submitted' ? (
               <span className="badge badge-submitted">Submitted</span>
             ) : (
               <span className="badge badge-draft">Draft</span>
             )}
           </div>
+          <p style={{ margin: '6px 0 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            Daily reports automatically aggregate into your Weekly Report. Every Saturday must be submitted.
+          </p>
         </div>
         
         {!isReadOnly && (
-          <div style={{ display: 'flex', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {timetableEntries.length > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={() => applyTimetableAutoFill(timetableEntries, false)} disabled={saving}>
+                <Sparkles size={16} /> Auto-fill Timetable ({timetableEntries.length})
+              </button>
+            )}
             <button className="btn btn-secondary" onClick={() => handleSave('draft')} disabled={saving}>
               <Save size={16} /> Save Draft
             </button>
@@ -528,7 +668,7 @@ export default function ReportFormPage() {
             </label>
           </div>
 
-          <div className="form-group" style={{ marginBottom: 0 }}>
+          <div className="form-group" style={{ marginBottom: activeSyllabusChapters.length > 0 ? 18 : 0 }}>
             <label className="form-label">Challenges Last Week</label>
             <textarea 
               className="form-textarea" 
@@ -538,6 +678,45 @@ export default function ReportFormPage() {
               placeholder="Any issues with attendance, understanding, etc."
             />
           </div>
+
+          {activeSyllabusChapters.length > 0 && (
+            <div style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-color)', borderRadius: 10, padding: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13, color: 'var(--maroon-900)', marginBottom: 8 }}>
+                <BookOpen size={15} />
+                <span>Mark Syllabus Chapters Completed (One-Step Sync on Save/Submit)</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+                {activeSyllabusChapters.map(item => {
+                  const checked = checkedChapterKeys.includes(item.key);
+                  return (
+                    <label
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: `1px solid ${checked ? 'var(--success)' : 'var(--border-color)'}`,
+                        background: checked ? '#ECFDF5' : 'var(--bg-surface)',
+                        cursor: isReadOnly ? 'not-allowed' : 'pointer',
+                        fontSize: 12.5
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isReadOnly}
+                        onChange={() => toggleSyllabusChapter(item.key)}
+                      />
+                      <span style={{ flex: 1 }}>{item.label}</span>
+                      {checked && <CheckCircle size={14} color="#059669" />}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 2. CET Section */}

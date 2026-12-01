@@ -1,34 +1,44 @@
 ﻿import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
+import { getAllReportsForWeek } from '../api/reportService';
 import { pdfService } from '../api/pdfService';
 import Layout from '../components/Layout';
 import { Download, Calendar, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { formatTopics } from '../utils/formatters';
+import { getWeekStart, formatWeekLabel } from '../utils/week';
+import { groupReportsByTeacherAndWeek } from '../utils/reportAggregation';
 
 export default function AdminExportPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState('weekly'); // 'weekly' | 'daily'
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [reports, setReports] = useState([]);
 
-  // Fetch reports automatically when date changes
+  // Fetch reports automatically when date or mode changes
   useEffect(() => {
-    async function fetchReportsForDate() {
+    async function fetchReportsForSelection() {
       setLoading(true);
       try {
-        const { data, error } = await supabase
-          .from('weekly_reports')
-          .select(`
-            *,
-            profiles (name, email)
-          `)
-          .eq('report_date', selectedDate)
-          .eq('status', 'submitted');
+        if (mode === 'weekly') {
+          const weekRows = await getAllReportsForWeek(selectedDate);
+          const submittedOnly = (weekRows || []).filter(r => r.status === 'submitted');
+          setReports(groupReportsByTeacherAndWeek(submittedOnly));
+        } else {
+          const { data, error } = await supabase
+            .from('weekly_reports')
+            .select(`
+              *,
+              profiles (name, email)
+            `)
+            .eq('report_date', selectedDate)
+            .eq('status', 'submitted');
 
-        if (error) throw error;
-        setReports(data || []);
+          if (error) throw error;
+          setReports(data || []);
+        }
       } catch (err) {
         console.error(err);
         toast.error('Failed to load reports for preview');
@@ -37,17 +47,21 @@ export default function AdminExportPage() {
       }
     }
     
-    fetchReportsForDate();
-  }, [selectedDate]);
+    fetchReportsForSelection();
+  }, [selectedDate, mode]);
+
+  const activeLabel = mode === 'weekly'
+    ? formatWeekLabel(getWeekStart(selectedDate))
+    : selectedDate;
 
   const handleExport = () => {
     if (reports.length === 0) {
-      toast.error('No submitted reports found for this date.');
+      toast.error(`No submitted reports found for this ${mode === 'weekly' ? 'week' : 'date'}.`);
       return;
     }
     
     toast.success('Generating PDF...');
-    pdfService.generateWeeklyReport(reports, selectedDate);
+    pdfService.generateWeeklyReport(reports, activeLabel);
   };
 
   return (
@@ -59,10 +73,30 @@ export default function AdminExportPage() {
 
       <div className="page-body fade-in">
         <div className="card" style={{ marginBottom: 24, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Report Scope</label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className={mode === 'weekly' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                onClick={() => setMode('weekly')}
+              >
+                Weekly Consolidated (Mon–Sat)
+              </button>
+              <button
+                type="button"
+                className={mode === 'daily' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                onClick={() => setMode('daily')}
+              >
+                Single Day
+              </button>
+            </div>
+          </div>
+
           <div className="form-group" style={{ marginBottom: 0, flex: 1, minWidth: 200 }}>
             <label className="form-label">
               <Calendar size={14} style={{ display: 'inline', marginRight: 6 }}/>
-              Select Report Date
+              {mode === 'weekly' ? 'Select Any Date in Target Week' : 'Select Report Date'}
             </label>
             <input 
               type="date" 
@@ -85,7 +119,7 @@ export default function AdminExportPage() {
 
         <div className="card">
           <h2 className="card-title" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Filter size={16} /> Preview: Submitted Reports on {selectedDate}
+            <Filter size={16} /> Preview: Submitted Reports ({activeLabel})
           </h2>
           
           {loading ? (

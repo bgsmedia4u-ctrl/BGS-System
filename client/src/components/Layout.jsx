@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
-import { NavLink, useNavigate, Link } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
+import { getReportByDate } from '../api/reportService';
+import { isSaturdayDate } from '../utils/reportAggregation';
+import { formatDateISO } from '../utils/week';
 import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
@@ -33,6 +36,7 @@ import '../layout.css';
 export default function Layout({ children }) {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -40,6 +44,10 @@ export default function Layout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // ponytail: native offline state + force teacher profile completion in 1 file (YAGNI on complex onboarding wizards or network frameworks)
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' && !navigator.onLine);
+  const [saturdayReportMissing, setSaturdayReportMissing] = useState(false);
+  const [showSaturdayPopup, setShowSaturdayPopup] = useState(false);
+  const todayIso = formatDateISO(new Date());
+  const isSaturday = isSaturdayDate(todayIso);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -55,6 +63,30 @@ export default function Layout({ children }) {
   useEffect(() => {
     fetchNotifications();
   }, [user]);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSaturdayReport() {
+      if (!user?.id || profile?.role !== 'teacher' || !isSaturday) {
+        if (active) {
+          setSaturdayReportMissing(false);
+          setShowSaturdayPopup(false);
+        }
+        return;
+      }
+      try {
+        const rep = await getReportByDate(user.id, todayIso);
+        if (!active) return;
+        const missing = !rep || rep.status !== 'submitted';
+        setSaturdayReportMissing(missing);
+        setShowSaturdayPopup(missing && !location.pathname.startsWith('/report'));
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+    checkSaturdayReport();
+    return () => { active = false; };
+  }, [user?.id, profile?.role, isSaturday, todayIso, location.pathname]);
 
   async function fetchNotifications() {
     try {
@@ -322,6 +354,33 @@ export default function Layout({ children }) {
 
         {/* Page Content */}
         <main className="page-content" style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 72px)' }}>
+          {saturdayReportMissing && profile?.role === 'teacher' && !location.pathname.startsWith('/report') && (
+            <div style={{
+              background: '#FFFBEB',
+              border: '1px solid #F59E0B',
+              borderLeft: '5px solid #D97706',
+              borderRadius: 10,
+              padding: '12px 18px',
+              marginBottom: 18,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#92400E', fontSize: '0.9rem', fontWeight: 600 }}>
+                <Clock size={18} />
+                <span>Saturday Weekly Report Pending: Please fill and submit your report for today ({todayIso}).</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/report/${todayIso}`)}
+                style={{ background: '#D97706', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: 8, fontWeight: 600, fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                Fill Report Now
+              </button>
+            </div>
+          )}
           <div style={{ flex: 1 }}>
             {children}
           </div>
@@ -335,6 +394,47 @@ export default function Layout({ children }) {
           </footer>
         </main>
       </div>
+
+      {/* Saturday Mandatory Report Popup */}
+      {showSaturdayPopup && saturdayReportMissing && profile?.role === 'teacher' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="saturday-report-modal-title"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 16 }}
+        >
+          <div style={{ background: '#fff', maxWidth: 440, width: '100%', borderRadius: 16, padding: 28, boxShadow: '0 20px 50px rgba(0,0,0,0.25)', textAlign: 'center', border: '2px solid #FDE68A' }}>
+            <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px auto' }}>
+              <FileText size={26} />
+            </div>
+            <h2 id="saturday-report-modal-title" style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 700, color: 'var(--maroon-900)' }}>
+              Saturday Report Reminder
+            </h2>
+            <p style={{ margin: '0 0 20px 0', fontSize: '0.92rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+              Today is Saturday ({todayIso}). Please fill and submit your weekly teaching report. This reminder appears until your report is submitted.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setShowSaturdayPopup(false)}
+                style={{ background: '#F3F4F6', border: '1px solid var(--border-color)', color: 'var(--text-main)', padding: '10px 18px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Remind Later
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSaturdayPopup(false);
+                  navigate(`/report/${todayIso}`);
+                }}
+                style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Fill Report Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

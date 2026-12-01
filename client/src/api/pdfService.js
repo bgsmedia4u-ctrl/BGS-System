@@ -23,7 +23,8 @@ export const pdfService = {
       const teacherName = report.profiles?.name || 'Unknown Teacher';
       
       // Teacher Header
-      content.push({ text: `Teacher: ${teacherName} | Subject: ${report.subject || 'Not Specified'}`, style: 'teacherHeader', margin: [0, 15, 0, 5] });
+      const daysTag = report.dailyCount ? ` | Days Logged: ${report.dailyCount} (${(report.reportDates || []).join(', ')})` : '';
+      content.push({ text: `Teacher: ${teacherName} | Subject: ${report.subject || 'Not Specified'}${daysTag}`, style: 'teacherHeader', margin: [0, 15, 0, 5] });
 
       // Last Week
       content.push({ text: '1. Last Week Overview', style: 'sectionHeader' });

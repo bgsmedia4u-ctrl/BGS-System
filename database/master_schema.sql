@@ -181,8 +181,10 @@ CREATE TABLE public.weekly_reports (
     -- Report Metadata
     academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     report_date DATE NOT NULL,
+    week_start_date DATE,
     subject TEXT,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'submitted')),
+    synced_syllabus_chapters JSONB DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     submitted_at TIMESTAMPTZ,

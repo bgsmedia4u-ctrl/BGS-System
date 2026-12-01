@@ -11,6 +11,7 @@ import NotifyTeacherModal from '../components/NotifyTeacherModal';
 import { getWeekStart, formatDateISO, formatWeekLabel } from '../utils/week';
 import { formatTopics } from '../utils/formatters';
 import { calculateAttendanceStats } from '../utils/attendanceUtils';
+import { groupReportsByTeacherAndWeek } from '../utils/reportAggregation';
 
 
 /* ── Shared style helpers ── */
@@ -159,6 +160,7 @@ export default function AdminPortalPage() {
   // ── Reports state ──
   const [allReports, setAllReports] = useState([]);
   const [allLoading, setAllLoading] = useState(false);
+  const [reportViewMode, setReportViewMode] = useState('weekly'); // 'weekly' | 'daily'
   const [filterTeacher, setFilterTeacher] = useState('');
   const [filterDate, setFilterDate] = useState('');
   const [expandedId, setExpandedId] = useState(null);
@@ -473,10 +475,17 @@ export default function AdminPortalPage() {
     navigate('/admin-login');
   }
 
-  function handleExportPdf(date) {
-    const toExport = allReports.filter(r => r.report_date === date && r.status === 'submitted');
+  function handleExportPdf(dateOrWeekKey, isWeekly = false) {
+    if (isWeekly) {
+      const weekReports = (weeklyReportsByWeek[dateOrWeekKey] || []).filter(r => r.status === 'submitted');
+      if (!weekReports.length) { toast.error('No submitted reports for this week'); return; }
+      pdfService.generateWeeklyReport(weekReports, formatWeekLabel(dateOrWeekKey));
+      toast.success('Generating Consolidated Weekly PDF...');
+      return;
+    }
+    const toExport = allReports.filter(r => r.report_date === dateOrWeekKey && r.status === 'submitted');
     if (!toExport.length) { toast.error('No submitted reports for this date'); return; }
-    pdfService.generateWeeklyReport(toExport, date);
+    pdfService.generateWeeklyReport(toExport, dateOrWeekKey);
     toast.success('Generating PDF...');
   }
 
@@ -492,10 +501,21 @@ export default function AdminPortalPage() {
   const draft = teacherStatuses.filter(t => t.report?.status === 'draft').length;
   const missing = teacherStatuses.filter(t => !t.report).length;
 
-  const reportsByDate = allReports.reduce((acc, r) => {
-    if (filterTeacher && !(r.profiles?.name || '').toLowerCase().includes(filterTeacher.toLowerCase())) return acc;
+  const filteredRawReports = allReports.filter(r =>
+    !filterTeacher || (r.profiles?.name || '').toLowerCase().includes(filterTeacher.toLowerCase())
+  );
+
+  const reportsByDate = filteredRawReports.reduce((acc, r) => {
     if (!acc[r.report_date]) acc[r.report_date] = [];
     acc[r.report_date].push(r);
+    return acc;
+  }, {});
+
+  const consolidatedWeekly = groupReportsByTeacherAndWeek(filteredRawReports);
+  const weeklyReportsByWeek = consolidatedWeekly.reduce((acc, wr) => {
+    const wk = wr.week_start_date || formatDateISO(getWeekStart(wr.report_date));
+    if (!acc[wk]) acc[wk] = [];
+    acc[wk].push(wr);
     return acc;
   }, {});
 
@@ -679,7 +699,26 @@ export default function AdminPortalPage() {
         {/* ══ TAB 2: ALL REPORTS ══ */}
         {activeTab === 'reports' && (
           <>
-            <div style={{ ...s.card, marginBottom: 20, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ ...s.card, marginBottom: 20, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div>
+                <div style={s.label}>Aggregation Mode</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    style={reportViewMode === 'weekly' ? s.primaryBtn : s.ghostBtn}
+                    onClick={() => setReportViewMode('weekly')}
+                  >
+                    Weekly Consolidated
+                  </button>
+                  <button
+                    type="button"
+                    style={reportViewMode === 'daily' ? s.primaryBtn : s.ghostBtn}
+                    onClick={() => setReportViewMode('daily')}
+                  >
+                    Daily Entries
+                  </button>
+                </div>
+              </div>
               <div style={{ flex: '1 1 200px' }}>
                 <div style={s.label}>Filter by Teacher Name</div>
                 <input type="text" style={s.input} placeholder="Search teacher..." value={filterTeacher} onChange={e => setFilterTeacher(e.target.value)} />
@@ -692,6 +731,57 @@ export default function AdminPortalPage() {
 
             {allLoading ? (
               <div style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>Loading all reports...</div>
+            ) : reportViewMode === 'weekly' ? (
+              Object.keys(weeklyReportsByWeek).length === 0 ? (
+                <div style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>No weekly consolidated reports found.</div>
+              ) : Object.entries(weeklyReportsByWeek)
+                .filter(([wk]) => !filterDate || wk === formatDateISO(getWeekStart(filterDate)))
+                .map(([wk, reps]) => (
+                  <div key={wk} style={s.card}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--navy-700)' }}>
+                          <Calendar size={16} style={{ marginRight: 6 }} /> Week: {formatWeekLabel(wk)}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                          {reps.filter(r => r.status === 'submitted').length} teachers submitted · Aggregated from Mon–Sat daily entries
+                        </div>
+                      </div>
+                      <button style={s.primaryBtn} onClick={() => handleExportPdf(wk, true)}>
+                        <><Download size={14} style={{ marginRight: 6 }} /> Download Weekly PDF</>
+                      </button>
+                    </div>
+
+                    {reps.map(r => (
+                      <div key={r.id} style={{ background: 'var(--bg-primary)', borderRadius: 10, border: '1px solid var(--border)', marginBottom: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', flexWrap: 'wrap', gap: 10 }}>
+                          <div>
+                            <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{r.profiles?.name || 'Unknown'}</span>
+                            {r.subject && <span style={{ marginLeft: 10, color: 'var(--navy-500)', fontSize: 13, fontWeight: 600 }}>· {r.subject}</span>}
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                              {r.dailyCount} daily log(s) ({(r.reportDates || []).join(', ')})
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                            {r.status === 'submitted' ? <span style={s.badge('submitted')}><CheckCircle size={14} /> Weekly Active</span> : <span style={s.badge('draft')}><FileEdit size={14} /> Draft</span>}
+                            <button style={s.ghostBtn} onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}>
+                              {expandedId === r.id ? 'Hide ▲' : 'View ▼'}
+                            </button>
+                          </div>
+                        </div>
+                        {expandedId === r.id && (
+                          <div style={{ padding: '0 18px 18px' }}>
+                            <div style={s.detailBox('var(--navy-500)')}>
+                              <div style={{ fontWeight: 700, color: 'var(--navy-700)', marginBottom: 10, fontSize: 13 }}><BookOpen size={16} style={{ marginRight: 6 }} /> Aggregated Week Overview</div>
+                              <div style={{ fontSize: 13, color: 'var(--text-primary)', marginBottom: 6 }}><strong>Topics:</strong> {formatTopics(r.topics_covered) || 'Not specified'}</div>
+                              {r.challenges && <div style={{ fontSize: 13, color: 'var(--text-muted)', whiteSpace: 'pre-line' }}><strong>Challenges:</strong> {r.challenges}</div>}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ))
             ) : Object.keys(reportsByDate).length === 0 ? (
               <div style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>No reports found.</div>
             ) : Object.entries(reportsByDate).filter(([date]) => !filterDate || date === filterDate).map(([date, reps]) => (

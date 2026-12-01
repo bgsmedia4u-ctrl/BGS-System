@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getRecentReports } from '../api/reportService';
+import { getRecentReports, getReportsForWeek } from '../api/reportService';
+import { getWeekStart, formatDateISO, formatWeekLabel } from '../utils/week';
+import { aggregateDailyReportsToWeekly, parseTopicsCovered } from '../utils/reportAggregation';
 import { getRecentAnnouncements } from '../api/announcementService';
 import { getTasks } from '../api/taskService';
 import { getTeacherTimetable } from '../api/timetableService';
@@ -34,6 +36,7 @@ import toast from 'react-hot-toast';
 export default function DashboardPage() {
   const { user, profile, updatePhone } = useAuth();
   const [reports, setReports] = useState([]);
+  const [thisWeekReports, setThisWeekReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [phone, setPhone] = useState('');
@@ -61,11 +64,16 @@ export default function DashboardPage() {
     try {
       if (user?.id) {
         try {
-          const reportsData = await getRecentReports(user.id, 10);
+          const [reportsData, weekData] = await Promise.all([
+            getRecentReports(user.id, 10),
+            getReportsForWeek(user.id, new Date()).catch(() => [])
+          ]);
           setReports(reportsData || []);
+          setThisWeekReports(weekData || []);
         } catch (e) {
           console.warn('Could not fetch user reports:', e);
           setReports([]);
+          setThisWeekReports([]);
         }
 
         try {
@@ -137,6 +145,8 @@ export default function DashboardPage() {
 
   function getEntryCount(report) {
     let count = 0;
+    const parsed = parseTopicsCovered(report.topics_covered);
+    count += parsed.topicsList.length;
     if (report.cet_questions) count += report.cet_questions.length;
     if (report.cet_tests) count += report.cet_tests.length;
     if (report.cet_doubt) count += report.cet_doubt.length;
@@ -148,6 +158,16 @@ export default function DashboardPage() {
     if (report.jee_doubt) count += report.jee_doubt.length;
     return count;
   }
+
+  const weekStart = getWeekStart(new Date());
+  const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label, offset) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + offset);
+    const iso = formatDateISO(d);
+    const rep = thisWeekReports.find(r => r.report_date === iso) || null;
+    return { label, iso, report: rep, isSaturday: offset === 5 };
+  });
+  const weeklyConsolidated = aggregateDailyReportsToWeekly(thisWeekReports);
 
   if (loading) {
     return (
@@ -368,6 +388,53 @@ export default function DashboardPage() {
               <div style={{ fontSize: 13 }}>Your teaching sessions will appear here automatically when configured in your timetable.</div>
             </div>
           )}
+        </div>
+
+        {/* This Week's Daily = Weekly Progress */}
+        <div className="card" style={{ marginBottom: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+            <div>
+              <div className="card-title" style={{ marginBottom: 2 }}>
+                This Week&apos;s Daily &amp; Weekly Progress ({formatWeekLabel(weekStart)})
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                Daily reports automatically combine into your Weekly Report · {weeklyConsolidated ? `${weeklyConsolidated.submittedDailyCount}/${weeklyConsolidated.dailyCount} saved days submitted` : 'No entries logged this week yet'}
+              </div>
+            </div>
+            <Link to={`/report/${formatDateISO(new Date())}`} className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
+              Fill Today&apos;s Report
+            </Link>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 10 }}>
+            {weekDays.map(day => {
+              const repStatus = day.report?.status;
+              const isSub = repStatus === 'submitted';
+              const isDraft = repStatus === 'draft';
+              return (
+                <Link
+                  key={day.iso}
+                  to={`/report/${day.iso}`}
+                  style={{
+                    textDecoration: 'none',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1px solid ${isSub ? 'var(--success)' : day.isSaturday && !isSub ? '#F59E0B' : 'var(--border)'}`,
+                    background: isSub ? 'var(--success-bg)' : isDraft ? 'var(--warning-bg)' : day.isSaturday ? '#FFFBEB' : 'var(--bg-surface)',
+                    color: 'var(--text-main)'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
+                    <span>{day.label}{day.isSaturday ? ' *' : ''}</span>
+                    <span style={{ color: isSub ? 'var(--success)' : isDraft ? 'var(--warning)' : 'var(--text-muted)' }}>
+                      {isSub ? 'Done' : isDraft ? 'Draft' : 'Pending'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{day.iso}</div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
         {/* Report History */}

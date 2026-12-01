@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { getCurrentAcademicYearId } from './academicYearService';
+import { getWeekStart, formatDateISO } from '../utils/week';
 
 export async function getRecentReports(userId, limit = 10) {
   try {
@@ -37,19 +38,61 @@ export async function getReportByDate(userId, targetDate) {
   return data;
 }
 
+export async function getReportsForWeek(userId, weekStartDate) {
+  const startIso = formatDateISO(getWeekStart(weekStartDate || new Date()));
+  const endObj = new Date(startIso);
+  endObj.setDate(endObj.getDate() + 5);
+  const endIso = formatDateISO(endObj);
+
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('report_date', startIso)
+    .lte('report_date', endIso)
+    .order('report_date', { ascending: true });
+
+  if (error) throw error;
+  return data || [];
+}
+
+export async function getAllReportsForWeek(weekStartDate) {
+  const startIso = formatDateISO(getWeekStart(weekStartDate || new Date()));
+  const endObj = new Date(startIso);
+  endObj.setDate(endObj.getDate() + 5);
+  const endIso = formatDateISO(endObj);
+
+  const { data, error } = await supabase
+    .from('weekly_reports')
+    .select('*, profiles(name, email, phone)')
+    .gte('report_date', startIso)
+    .lte('report_date', endIso)
+    .order('report_date', { ascending: true });
+
+  if (error) throw error;
+  return data || [];
+}
+
 export async function saveReport(payload, reportId = null) {
+  const weekStartIso = payload.report_date
+    ? formatDateISO(getWeekStart(payload.report_date))
+    : undefined;
+  const enrichedPayload = weekStartIso
+    ? { ...payload, week_start_date: weekStartIso }
+    : payload;
+
   if (reportId) {
     const { data, error } = await supabase
       .from('weekly_reports')
-      .update(payload)
+      .update(enrichedPayload)
       .eq('id', reportId)
       .select('id')
       .single();
     if (error) throw error;
     return data;
   } else {
-    const effectiveAyId = payload.academic_year_id || (await getCurrentAcademicYearId());
-    const insertPayload = effectiveAyId ? { ...payload, academic_year_id: effectiveAyId } : payload;
+    const effectiveAyId = enrichedPayload.academic_year_id || (await getCurrentAcademicYearId());
+    const insertPayload = effectiveAyId ? { ...enrichedPayload, academic_year_id: effectiveAyId } : enrichedPayload;
     const { data, error } = await supabase
       .from('weekly_reports')
       .insert(insertPayload)

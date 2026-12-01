@@ -7,13 +7,19 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Helper: Calculate Monday of current ISO week in YYYY-MM-DD format
-function getCurrentWeekMonday(): string {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(d.setDate(diff));
-  return monday.toISOString().split('T')[0];
+// Helper: Calculate Monday and Saturday of current ISO week in YYYY-MM-DD format
+function getCurrentWeekRange(): { monday: string; saturday: string } {
+  const now = new Date();
+  const day = now.getDay();
+  const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+  const mon = new Date(now);
+  mon.setDate(diff);
+  const sat = new Date(mon);
+  sat.setDate(mon.getDate() + 5);
+  return {
+    monday: mon.toISOString().split('T')[0],
+    saturday: sat.toISOString().split('T')[0],
+  };
 }
 
 serve(async (req) => {
@@ -26,7 +32,9 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const weekOf = getCurrentWeekMonday();
+    const { monday: weekOf, saturday: weekEnd } = getCurrentWeekRange();
+    const todayIso = new Date().toISOString().split('T')[0];
+    const isSaturday = new Date().getDay() === 6;
     const reminderTemplateId = 'tmpl_weekly_reminder_01';
 
     // 1. Get all active teachers
@@ -42,12 +50,20 @@ serve(async (req) => {
       });
     }
 
-    // 2. Query weekly_reports for current week Monday
-    const { data: reports } = await supabase
+    // 2. Daily report IS the weekly report: on Saturday verify today's Saturday report,
+    // otherwise check whether the teacher has at least one submitted report in Mon..Sat
+    let reportQuery = supabase
       .from('weekly_reports')
-      .select('user_id, status')
-      .eq('report_date', weekOf)
+      .select('user_id, status, report_date')
       .eq('status', 'submitted');
+
+    if (isSaturday) {
+      reportQuery = reportQuery.eq('report_date', todayIso);
+    } else {
+      reportQuery = reportQuery.gte('report_date', weekOf).lte('report_date', weekEnd);
+    }
+
+    const { data: reports } = await reportQuery;
 
     const submittedUserIds = new Set((reports || []).map((r) => r.user_id));
 

@@ -265,7 +265,7 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
               <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--maroon-900)' }}>Assign New Task to Teacher</h3>
             </div>
 
-            <div className="tasks-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 16 }}>
+            <div className="tasks-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16, marginBottom: 16 }}>
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="form-label" style={{ fontWeight: 600, fontSize: 13 }}>Select Teacher *</label>
                 <select className="form-input" value={assignTeacherId} onChange={e => setAssignTeacherId(e.target.value)} required>
@@ -413,7 +413,7 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
 
                     {/* Task Cards */}
                     <div style={{ padding: 16 }}>
-                      <div className="admin-tasks-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+                      <div className="admin-tasks-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
                         {teacherTasks.map(task => {
                           const prio = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
                           const stat = STATUS_CONFIG[task.status] || STATUS_CONFIG.todo;
@@ -552,23 +552,23 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
                               {/* Status buttons + Remarks */}
                               <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap' }}>
                                 {col.id !== 'todo' && (
-                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, minWidth: 80, fontWeight: 600, height: 38 }} onClick={() => handleStatusChange(task, 'todo')}>
+                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, minWidth: 80, fontWeight: 600, minHeight: 44 }} onClick={() => handleStatusChange(task, 'todo')}>
                                     To Do
                                   </button>
                                 )}
                                 {col.id !== 'in_progress' && (
-                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, color: '#92400E', borderColor: '#FEF3C7', minWidth: 80, fontWeight: 600, height: 38 }} onClick={() => handleStatusChange(task, 'in_progress')}>
+                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, color: '#92400E', borderColor: '#FEF3C7', minWidth: 80, fontWeight: 600, minHeight: 44 }} onClick={() => handleStatusChange(task, 'in_progress')}>
                                     Start
                                   </button>
                                 )}
                                 {col.id !== 'done' && (
-                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, color: '#065F46', borderColor: '#D1FAE5', minWidth: 80, fontWeight: 600, height: 38 }} onClick={() => handleStatusChange(task, 'done')}>
+                                  <button className="btn btn-ghost" style={{ flex: 1, padding: '8px 12px', fontSize: 13, color: '#065F46', borderColor: '#D1FAE5', minWidth: 80, fontWeight: 600, minHeight: 44 }} onClick={() => handleStatusChange(task, 'done')}>
                                     Complete
                                   </button>
                                 )}
                                 <button
                                   className="btn btn-primary"
-                                  style={{ flex: 1, padding: '8px 12px', fontSize: 13, minWidth: 95, background: 'var(--maroon-900)', color: '#fff', fontWeight: 600, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+                                  style={{ flex: 1, padding: '8px 12px', fontSize: 13, minWidth: 95, background: 'var(--maroon-900)', color: '#fff', fontWeight: 600, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
                                   onClick={(e) => { modalTriggerRef.current = e.currentTarget; setEditingTask(task); setEditRemarks(task.remarks || ''); }}
                                 >
                                   <MessageSquare size={14} /> Remarks

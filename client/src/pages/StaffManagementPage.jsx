@@ -30,7 +30,7 @@ export default function StaffManagementPage() {
   const renderDirectory = () => (
     <div style={{ background: 'var(--bg-surface)', padding: 24, borderRadius: 16, border: '1px solid var(--border-color)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-        <div className="search-bar" style={{ width: 300 }}>
+        <div className="search-bar" style={{ width: '100%', maxWidth: 320 }}>
           <Search size={18} className="header-icon" />
           <input type="text" placeholder="Search staff members..." className="search-input" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
         </div>

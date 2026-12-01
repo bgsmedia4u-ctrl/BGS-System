@@ -40,7 +40,7 @@ export default function AlumniPage() {
         <div>
           <h1 className="page-title">
             <GraduationCap size={28} style={{ display: 'inline', verticalAlign: 'bottom', marginRight: 10, color: 'var(--maroon-900)' }} />
-            BGS Institutional Alumni Network
+            BGS PU College Sidlaghatta — Alumni Network
           </h1>
           <p className="page-subtitle">Track graduated scholars, career progression, mentorship partnerships, and historical batches</p>
         </div>
@@ -48,7 +48,7 @@ export default function AlumniPage() {
 
       <div className="page-body fade-in">
         <div className="card" style={{ padding: 20, marginBottom: 24, display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flex: 1, minWidth: 280 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flex: 1, minWidth: 0 }}>
             <div className="search-bar" style={{ flex: 1, background: '#fff', border: '1px solid var(--border-color)', borderRadius: 10, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
               <Search size={18} color="var(--text-muted)" />
               <input 

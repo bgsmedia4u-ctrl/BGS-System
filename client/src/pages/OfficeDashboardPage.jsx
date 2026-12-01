@@ -486,21 +486,21 @@ export default function OfficeDashboardPage() {
       </nav>
 
       {/* ── BODY ── */}
-      <div style={s.body}>
-        <div style={{ marginBottom: 28 }}>
-          <h1 style={s.pageTitle}>Biometric Attendance Upload</h1>
-          <p style={s.pageSubtitle}>Upload the daily biometric Excel file to import attendance records.</p>
+      <div className="page-body" style={{ maxWidth: 1280, margin: '0 auto' }}>
+        <div className="page-header" style={{ padding: '0 0 24px' }}>
+          <h1 className="page-title">Biometric Attendance Upload</h1>
+          <p className="page-subtitle">Upload the daily biometric Excel file to import attendance records.</p>
         </div>
 
         {/* ── UPLOAD ZONE ── */}
         {!file && (
           <div
+            className="card"
             style={{
-              ...s.card,
               border: isDragging ? '2px dashed var(--accent, #F97316)' : '2px dashed var(--border)',
-              background: isDragging ? 'rgba(249,115,22,0.05)' : 'var(--bg-card, #fff)',
+              background: isDragging ? 'rgba(249,115,22,0.05)' : 'var(--bg-surface)',
               textAlign: 'center',
-              padding: '60px 40px',
+              padding: 'clamp(28px, 6vw, 60px) 20px',
               cursor: 'pointer',
               position: 'relative',
               transition: 'all 0.3s ease',
@@ -610,9 +610,9 @@ export default function OfficeDashboardPage() {
             )}
 
             {/* Data Table */}
-            <div style={{ ...s.card, padding: 0, overflow: 'hidden' }}>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div className="table-responsive">
+                <table className="table">
                   <thead>
                     <tr style={{ background: 'var(--bg-surface-hover, #FAFAFA)', borderBottom: '1px solid var(--border)' }}>
                       <th style={thStyle}>#</th>

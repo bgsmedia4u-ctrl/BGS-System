@@ -5,6 +5,7 @@ import { triggerAbsentStudentSms, notifyMeetingAttendees } from '../data/notific
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { Spinner } from '../components/StateViews';
 import { pdfService } from '../api/pdfService';
 import toast from 'react-hot-toast';
 import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEdit, XCircle, TrendingUp, Phone, Calendar, BookOpen, BookOpenCheck, AlertTriangle, Trash2, Download, Send, Loader, Video, Plus, X, ClipboardCheck, PenLine, MessageSquare, CheckSquare, Target, UserCheck } from 'lucide-react';
@@ -528,13 +529,14 @@ export default function AdminPortalPage() {
   return (
     <Layout>
       <div className="page-body fade-in" style={{ maxWidth: 1280, margin: '0 auto' }}>
-        <div style={{ marginBottom: 26, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+        <div className="page-header" style={{ padding: '0 0 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
           <div>
-            <h1 style={s.pageTitle}>Teacher Monitoring Center</h1>
-            <p style={s.pageSubtitle}>Monitor all teachers' weekly submissions, view full reports and download PDFs</p>
+            <h1 className="page-title">Teacher Monitoring Center</h1>
+            <p className="page-subtitle">Monitor all teachers&apos; weekly submissions, view full reports and download PDFs</p>
           </div>
-          <button 
-            style={{ ...s.primaryBtn, background: 'var(--maroon-900, #7A1A1A)', color: '#fff', fontWeight: 700 }}
+          <button
+            type="button"
+            className="btn btn-primary"
             onClick={() => setShowNotifyModal(true)}
           >
             <MessageSquare size={16} /> Send SMS (MSG91)
@@ -558,18 +560,18 @@ export default function AdminPortalPage() {
         {activeTab === 'monitor' && (
           <>
             {/* Controls */}
-            <div style={{ ...s.card, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="card" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 20 }}>
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={s.label}>Monitoring Week</div>
-                <input 
-                  type="date" 
-                  style={s.input} 
-                  value={selectedDate} 
+                <input
+                  type="date"
+                  className="input"
+                  value={selectedDate}
                   onChange={e => {
                     if (e.target.value) {
                       setSelectedDate(formatDateISO(getWeekStart(new Date(e.target.value))));
                     }
-                  }} 
+                  }}
                 />
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, fontWeight: 500 }}>
                   Week: {formatWeekLabel(selectedDate)}
@@ -577,7 +579,7 @@ export default function AdminPortalPage() {
               </div>
               <div style={{ flex: 3, minWidth: 220 }}>
                 <div style={s.label}>Search Teachers</div>
-                <input type="text" style={s.input} placeholder="Name or email..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+                <input type="text" className="input" placeholder="Name or email..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
               </div>
             </div>
 
@@ -608,9 +610,9 @@ export default function AdminPortalPage() {
             </div>
 
             {/* Table */}
-            <div style={s.card}>
+            <div className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--navy-700)' }}>Submission Status for Week ({formatWeekLabel(selectedDate)})</div>
+                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--maroon-900)' }}>Submission Status for Week ({formatWeekLabel(selectedDate)})</div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <span style={s.badge('submitted')}><CheckCircle size={14} /> {submitted}</span>
                   <span style={s.badge('draft')}><FileEdit size={14} /> {draft}</span>
@@ -618,10 +620,10 @@ export default function AdminPortalPage() {
                 </div>
               </div>
               {monitorLoading ? (
-                <div className="loading-spinner"><div className="spinner"></div></div>
+                <Spinner label="Loading weekly submission status..." />
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', borderRadius: 10, overflow: 'hidden' }}>
+                <div className="table-responsive">
+                  <table className="table">
                     <thead>
                       <tr>
                         {['#', 'Teacher Name', 'Contact', 'Subject', 'Status', 'Topics Covered'].map(h => (
@@ -846,7 +848,7 @@ export default function AdminPortalPage() {
             {profilesLoading ? (
               <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading teacher profiles...</div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
                 {filteredProfiles.map((t, i) => {
                   const totalReports = t.weekly_reports?.length || 0;
                   const submittedReports = t.weekly_reports?.filter(r => r.status === 'submitted').length || 0;
@@ -1099,7 +1101,7 @@ export default function AdminPortalPage() {
             </div>
 
             {attLoading ? (
-              <div style={{padding: 40, textAlign: 'center', color: 'var(--text-muted)'}}>Loading attendance...</div>
+              <Spinner label="Loading attendance sessions..." />
             ) : (() => {
               const filtered = attSessions.filter(ses => {
                 if (attDateFilter && ses.date !== attDateFilter) return false;
@@ -1107,12 +1109,13 @@ export default function AdminPortalPage() {
                 return true;
               });
               return filtered.length === 0 ? (
-                <div style={{...s.card, textAlign: 'center', padding: 40, color: 'var(--text-muted)'}}>
+                <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No attendance records found for the selected filters.
                 </div>
               ) : (
-                <div style={{overflowX: 'auto'}}>
-                  <table style={{width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: 12, overflow: 'hidden', border: `1px solid ${'var(--border)'}`}}>
+                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                  <div className="table-responsive">
+                  <table className="table">
                     <thead>
                       <tr>
                         <th style={s.th}>Date</th>
@@ -1174,6 +1177,7 @@ export default function AdminPortalPage() {
                       })}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               );
             })()}
@@ -1183,32 +1187,33 @@ export default function AdminPortalPage() {
         {/* ══ TAB: TESTS ══ */}
         {activeTab === 'tests' && (
           <>
-            <div style={{...s.card, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end'}}>
+            <div className="card" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 20 }}>
               <div style={{flex: 1, minWidth: 160}}>
                 <div style={s.label}>Filter by Stream</div>
-                <select style={s.input} value={testsStreamFilter} onChange={e => setTestsStreamFilter(e.target.value)}>
+                <select className="input" value={testsStreamFilter} onChange={e => setTestsStreamFilter(e.target.value)}>
                   <option value="">All Streams</option>
                   <option value="Science">Science</option>
                   <option value="Commerce">Commerce</option>
                 </select>
               </div>
-              <button style={s.primaryBtn} onClick={fetchAdminTests}>Refresh</button>
+              <button type="button" className="btn btn-primary" onClick={fetchAdminTests}>Refresh</button>
             </div>
 
             {testsLoading ? (
-              <div style={{padding: 40, textAlign: 'center', color: 'var(--text-muted)'}}>Loading tests...</div>
+              <Spinner label="Loading tests..." />
             ) : (() => {
               const filtered = adminTests.filter(t => {
                 if (testsStreamFilter && t.stream !== testsStreamFilter) return false;
                 return true;
               });
               return filtered.length === 0 ? (
-                <div style={{...s.card, textAlign: 'center', padding: 40, color: 'var(--text-muted)'}}>
+                <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   No tests created yet.
                 </div>
               ) : (
-                <div style={{overflowX: 'auto'}}>
-                  <table style={{width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: 12, overflow: 'hidden', border: `1px solid ${'var(--border)'}`}}>
+                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                  <div className="table-responsive">
+                  <table className="table">
                     <thead>
                       <tr>
                         <th style={s.th}>Test Name</th>
@@ -1245,6 +1250,7 @@ export default function AdminPortalPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               );
             })()}

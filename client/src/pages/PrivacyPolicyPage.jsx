@@ -62,8 +62,8 @@ export default function PrivacyPolicyPage() {
 
         <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 20, marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>© 2026 BGS PU College Sidlaghatta. All rights reserved.</span>
-          <button 
-            onClick={() => navigate(-1)} 
+          <button
+            onClick={() => navigate(-1)}
             style={{ padding: '8px 18px', borderRadius: 8, background: 'var(--bg-surface-hover)', border: '1px solid var(--border-color)', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
           >
             <ArrowLeft size={16} /> Return Back
@@ -87,7 +87,7 @@ export default function PrivacyPolicyPage() {
     <div style={{ minHeight: '100vh', background: 'var(--bg-main)', padding: '40px 20px' }}>
       <div style={{ textAlign: 'center', marginBottom: 24 }}>
         <img src="/Logo-removebg-preview.png" alt="BGS Logo" style={{ width: 64, height: 64, objectFit: 'contain', background: '#fff', borderRadius: '50%', padding: 6, boxShadow: '0 2px 10px rgba(0,0,0,0.1)', display: 'inline-block' }} />
-        <h2 style={{ color: 'var(--maroon-900)', margin: '10px 0 0 0', fontWeight: 700 }}>BGS Teachers Portal</h2>
+        <h2 style={{ color: 'var(--maroon-900)', margin: '10px 0 0 0', fontWeight: 700 }}>BGS PU College Sidlaghatta</h2>
       </div>
       {content}
     </div>

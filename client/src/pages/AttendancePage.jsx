@@ -489,7 +489,7 @@ export default function AttendancePage() {
               <span>Tap tile to cycle: <strong>Present → Absent → Leave → Present</strong></span>
               <span>Source: <strong>Teacher Roster</strong> (Leave excluded from % denominator)</span>
             </div>
-            <div className="attendance-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
+            <div className="attendance-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 210px), 1fr))', gap: 12 }}>
               {filteredStudents.map(st => {
                 const status = normalizeAttendanceStatus(attendanceData[st.id] || 'Present');
                 const isAbsent = status === 'Absent';

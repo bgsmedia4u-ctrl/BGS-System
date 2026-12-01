@@ -87,7 +87,7 @@ export default function TeacherMeetingsPage() {
         flexWrap: 'wrap',
         gap: 16
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 280 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
           {/* Organizer Avatar placeholder */}
           <div className="user-avatar-placeholder" style={{ width: 44, height: 44, fontSize: 16 }}>
             Admin

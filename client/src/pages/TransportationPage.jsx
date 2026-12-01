@@ -47,7 +47,7 @@ export default function TransportationPage() {
 
       <div className="page-body fade-in">
         <div className="card" style={{ padding: 20, marginBottom: 24, display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'center' }}>
-          <div className="search-bar" style={{ width: 320, background: '#fff', border: '1px solid var(--border-color)', borderRadius: 10, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="search-bar" style={{ width: '100%', maxWidth: 320, background: '#fff', border: '1px solid var(--border-color)', borderRadius: 10, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
             <Search size={18} color="var(--text-muted)" />
             <input 
               type="text" 

@@ -48,8 +48,8 @@ function DynamicList({ title, data, onChange, disabled, placeholderCount }) {
       {data.map((item, idx) => (
         <div key={idx} style={{ display: 'flex', gap: 12, marginBottom: 12, alignItems: 'flex-start' }}>
           <div style={{ flex: 1 }}>
-            <input 
-              type="text" 
+            <input
+              type="text"
               className="form-input"
               placeholder="Class Name (e.g. 11 PCM)"
               value={item.class_name}
@@ -58,8 +58,8 @@ function DynamicList({ title, data, onChange, disabled, placeholderCount }) {
             />
           </div>
           <div style={{ width: 120 }}>
-            <input 
-              type="number" 
+            <input
+              type="number"
               className="form-input"
               placeholder={placeholderCount}
               value={item.count}
@@ -111,8 +111,8 @@ function TopicsList({ title, data, onChange, disabled }) {
       {data.map((item, idx) => (
         <div key={idx} style={{ display: 'flex', gap: 12, marginBottom: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 120px' }}>
-            <input 
-              type="text" 
+            <input
+              type="text"
               className="form-input"
               placeholder="Class (e.g. 10A)"
               value={item.class_name}
@@ -121,7 +121,7 @@ function TopicsList({ title, data, onChange, disabled }) {
             />
           </div>
           <div style={{ flex: '3 1 200px' }}>
-            <textarea 
+            <textarea
               className="form-textarea"
               style={{ minHeight: '44px', padding: '10px 14px' }}
               placeholder="Topics covered..."
@@ -131,9 +131,9 @@ function TopicsList({ title, data, onChange, disabled }) {
             />
           </div>
           {!disabled && (
-            <button 
-              type="button" 
-              className="btn btn-ghost" 
+            <button
+              type="button"
+              className="btn btn-ghost"
               style={{ color: 'var(--error)', padding: 10 }}
               onClick={() => removeRow(idx)}
               title="Remove"
@@ -167,7 +167,7 @@ function NonTeachingList({ data, onChange, disabled }) {
             {item.day}
           </div>
           <div style={{ flex: 1 }}>
-            <textarea 
+            <textarea
               className="form-textarea"
               style={{ minHeight: '44px', padding: '10px 14px' }}
               placeholder={`Tasks for ${item.day}...`}
@@ -187,13 +187,13 @@ export default function ReportFormPage() {
   const { dateParam } = useParams(); // changed from weekStart
   const navigate = useNavigate();
   const { user, profile } = useAuth();
-  
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [timetableEntries, setTimetableEntries] = useState([]);
   const [activeSyllabusChapters, setActiveSyllabusChapters] = useState([]);
   const [checkedChapterKeys, setCheckedChapterKeys] = useState([]);
-  
+
   const [reportDate, setReportDate] = useState(dateParam || new Date().toISOString().split('T')[0]);
   const [reportId, setReportId] = useState(null);
   const [status, setStatus] = useState('draft');
@@ -329,7 +329,7 @@ export default function ReportFormPage() {
           try {
             const raw = localStorage.getItem(draftKey);
             if (raw) localDraft = JSON.parse(raw);
-          } catch {}
+          } catch { }
         }
 
         if (localDraft && localDraft.updatedAt && (!data.updated_at || new Date(localDraft.updatedAt) > new Date(data.updated_at))) {
@@ -367,7 +367,7 @@ export default function ReportFormPage() {
             ? data.synced_syllabus_chapters.map(c => c.key).filter(Boolean)
             : []
         );
-        
+
         let parsedTopics = [];
         let parsedIsNonTeaching = false;
         let parsedNonTeachingTasks = [
@@ -518,7 +518,7 @@ export default function ReportFormPage() {
 
   const handleSave = async (newStatus = 'draft') => {
     if (status === 'submitted') return; // Cannot edit
-    
+
     setSaving(true);
     try {
       let topicsToSave = JSON.stringify(topicsCovered);
@@ -540,7 +540,7 @@ export default function ReportFormPage() {
         is_on_schedule: isOnSchedule,
         challenges: challenges,
         synced_syllabus_chapters: syncedChapters,
-        
+
         skip_cet: skipCet,
         cet_book: cetBook,
         cet_questions: cetQuestions,
@@ -596,7 +596,7 @@ export default function ReportFormPage() {
         localStorage.removeItem(`bgs_report_draft_${user.id}_${reportDate}`);
         setHasRestoredLocalDraft(false);
         setLocalDraftSavedAt(null);
-      } catch {}
+      } catch { }
 
       if (newStatus === 'submitted') {
         toast.success('Report submitted successfully!');
@@ -683,7 +683,7 @@ export default function ReportFormPage() {
             Daily reports automatically aggregate into your Weekly Report. Every Saturday must be submitted.
           </p>
         </div>
-        
+
         {!isReadOnly && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {timetableEntries.length > 0 && (
@@ -715,19 +715,19 @@ export default function ReportFormPage() {
               <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Calendar size={16} /> Select Report Date
               </label>
-              <input 
-                type="date" 
-                className="form-input" 
-                value={reportDate} 
+              <input
+                type="date"
+                className="form-input"
+                value={reportDate}
                 onChange={(e) => setReportDate(e.target.value)}
                 disabled={isReadOnly}
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label">Teacher Name</label>
-              <input 
-                type="text" 
-                className="form-input" 
+              <input
+                type="text"
+                className="form-input"
                 value={user?.user_metadata?.full_name || user?.user_metadata?.name || 'Teacher'}
                 disabled
                 style={{ opacity: 0.7 }}
@@ -735,9 +735,9 @@ export default function ReportFormPage() {
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label">Subject Taught</label>
-              <input 
-                type="text" 
-                className="form-input" 
+              <input
+                type="text"
+                className="form-input"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 disabled={isReadOnly}
@@ -752,8 +752,8 @@ export default function ReportFormPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
             <h2 className="card-title" style={{ fontSize: 18, margin: 0, color: 'var(--gold-500)' }}>Last Week Section</h2>
             <label className="form-checkbox-group" style={{ cursor: isReadOnly ? 'not-allowed' : 'pointer', background: 'var(--bg-primary)', padding: '6px 12px', borderRadius: 6 }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={isNonTeaching}
                 onChange={(e) => setIsNonTeaching(e.target.checked)}
@@ -762,25 +762,25 @@ export default function ReportFormPage() {
               <span style={{ fontSize: 14, color: 'var(--text-primary)' }}>Non-Teaching Staff? (Day-wise Entry)</span>
             </label>
           </div>
-          
+
           {isNonTeaching ? (
-            <NonTeachingList 
-              data={nonTeachingTasks} 
-              onChange={setNonTeachingTasks} 
-              disabled={isReadOnly} 
+            <NonTeachingList
+              data={nonTeachingTasks}
+              onChange={setNonTeachingTasks}
+              disabled={isReadOnly}
             />
           ) : (
-            <TopicsList 
-              title="Chapters / Topics Covered (Class Wise)" 
-              data={topicsCovered} 
-              onChange={setTopicsCovered} 
-              disabled={isReadOnly} 
+            <TopicsList
+              title="Chapters / Topics Covered (Class Wise)"
+              data={topicsCovered}
+              onChange={setTopicsCovered}
+              disabled={isReadOnly}
             />
           )}
           <div className="form-group" style={{ display: 'flex', alignItems: 'center' }}>
             <label className="form-checkbox-group" style={{ cursor: isReadOnly ? 'not-allowed' : 'pointer' }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={isOnSchedule}
                 onChange={(e) => setIsOnSchedule(e.target.checked)}
@@ -792,9 +792,9 @@ export default function ReportFormPage() {
 
           <div className="form-group" style={{ marginBottom: activeSyllabusChapters.length > 0 ? 18 : 0 }}>
             <label className="form-label">Challenges Last Week</label>
-            <textarea 
-              className="form-textarea" 
-              value={challenges} 
+            <textarea
+              className="form-textarea"
+              value={challenges}
               onChange={(e) => setChallenges(e.target.value)}
               disabled={isReadOnly}
               placeholder="Any issues with attendance, understanding, etc."
@@ -807,7 +807,7 @@ export default function ReportFormPage() {
                 <BookOpen size={15} />
                 <span>Mark Syllabus Chapters Completed (One-Step Sync on Save/Submit)</span>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 8 }}>
                 {activeSyllabusChapters.map(item => {
                   const checked = checkedChapterKeys.includes(item.key);
                   return (
@@ -846,8 +846,8 @@ export default function ReportFormPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
             <h2 className="card-title" style={{ fontSize: 18, margin: 0, color: 'var(--gold-500)' }}>CET Section</h2>
             <label className="form-checkbox-group" style={{ cursor: isReadOnly ? 'not-allowed' : 'pointer', background: 'var(--bg-primary)', padding: '6px 12px', borderRadius: 6 }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={skipCet}
                 onChange={(e) => setSkipCet(e.target.checked)}
@@ -856,15 +856,15 @@ export default function ReportFormPage() {
               <span style={{ fontSize: 14, color: 'var(--text-primary)' }}>Don't take CET? (Skip)</span>
             </label>
           </div>
-          
+
           {!skipCet && (
             <div className="fade-in">
               <div className="form-group">
                 <label className="form-label">Book / Source Referred</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  value={cetBook} 
+                <input
+                  type="text"
+                  className="form-input"
+                  value={cetBook}
                   onChange={(e) => setCetBook(e.target.value)}
                   disabled={isReadOnly}
                   placeholder="e.g. NCERT, MTG..."
@@ -883,8 +883,8 @@ export default function ReportFormPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
             <h2 className="card-title" style={{ fontSize: 18, margin: 0, color: 'var(--gold-500)' }}>NEET Section</h2>
             <label className="form-checkbox-group" style={{ cursor: isReadOnly ? 'not-allowed' : 'pointer', background: 'var(--bg-primary)', padding: '6px 12px', borderRadius: 6 }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={skipNeet}
                 onChange={(e) => setSkipNeet(e.target.checked)}
@@ -893,15 +893,15 @@ export default function ReportFormPage() {
               <span style={{ fontSize: 14, color: 'var(--text-primary)' }}>Don't take NEET? (Skip)</span>
             </label>
           </div>
-          
+
           {!skipNeet && (
             <div className="fade-in">
               <div className="form-group">
                 <label className="form-label">Book / Source Referred</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  value={neetBook} 
+                <input
+                  type="text"
+                  className="form-input"
+                  value={neetBook}
                   onChange={(e) => setNeetBook(e.target.value)}
                   disabled={isReadOnly}
                   placeholder="e.g. Allen Modules..."
@@ -920,8 +920,8 @@ export default function ReportFormPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
             <h2 className="card-title" style={{ fontSize: 18, margin: 0, color: 'var(--gold-500)' }}>JEE Section</h2>
             <label className="form-checkbox-group" style={{ cursor: isReadOnly ? 'not-allowed' : 'pointer', background: 'var(--bg-primary)', padding: '6px 12px', borderRadius: 6 }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 className="form-checkbox"
                 checked={skipJee}
                 onChange={(e) => setSkipJee(e.target.checked)}
@@ -930,15 +930,15 @@ export default function ReportFormPage() {
               <span style={{ fontSize: 14, color: 'var(--text-primary)' }}>Don't take JEE? (Skip)</span>
             </label>
           </div>
-          
+
           {!skipJee && (
             <div className="fade-in">
               <div className="form-group">
                 <label className="form-label">Book / Source Referred</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  value={jeeBook} 
+                <input
+                  type="text"
+                  className="form-input"
+                  value={jeeBook}
                   onChange={(e) => setJeeBook(e.target.value)}
                   disabled={isReadOnly}
                   placeholder="e.g. HC Verma..."

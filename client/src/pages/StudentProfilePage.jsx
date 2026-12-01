@@ -532,7 +532,7 @@ export default function StudentProfilePage() {
         </div>
 
         {/* ── 4 Top Summary Metric Cards ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 18, marginBottom: 24 }}>
           {/* Metric 1: College Attendance Rate */}
           <div style={{ background: 'var(--bg-surface)', padding: 22, borderRadius: 14, border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
@@ -755,7 +755,7 @@ export default function StudentProfilePage() {
         </div>
 
         {/* ── Performance Chart & Attendance Log Side-by-Side ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 24, marginBottom: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 24, marginBottom: 24 }}>
           {/* Academic Performance Chart */}
           <div style={{ background: 'var(--bg-surface)', padding: 24, borderRadius: 16, border: '1px solid var(--border-color)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, color: 'var(--maroon-900)' }}>

@@ -1,13 +1,19 @@
-import * as pdfMake from 'pdfmake/build/pdfmake';
-import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatTopics } from '../utils/formatters';
 
-const pdfMakeObj = pdfMake.default || pdfMake;
-const pdfFontsObj = pdfFonts.default || pdfFonts;
-pdfMakeObj.vfs = pdfFontsObj.pdfMake ? pdfFontsObj.pdfMake.vfs : pdfFontsObj.vfs;
+async function loadPdfMake() {
+  const [pdfMakeMod, pdfFontsMod] = await Promise.all([
+    import('pdfmake/build/pdfmake'),
+    import('pdfmake/build/vfs_fonts')
+  ]);
+  const pdfMakeObj = pdfMakeMod.default || pdfMakeMod;
+  const pdfFontsObj = pdfFontsMod.default || pdfFontsMod;
+  pdfMakeObj.vfs = pdfFontsObj.pdfMake ? pdfFontsObj.pdfMake.vfs : pdfFontsObj.vfs;
+  return pdfMakeObj;
+}
 
 export const pdfService = {
-  generateWeeklyReport: (reports, dateLabel) => {
+  generateWeeklyReport: async (reports, dateLabel) => {
+    const pdfMakeObj = await loadPdfMake();
     
     // Title of the document
     const content = [
@@ -118,7 +124,8 @@ export const pdfService = {
     pdfMakeObj.createPdf(docDefinition).download(`BGS_Report_${dateLabel}.pdf`);
   },
 
-  generateMarksReport: (testName, batchLabel, subjects, rankedResults, totalMaxMarks) => {
+  generateMarksReport: async (testName, batchLabel, subjects, rankedResults, totalMaxMarks) => {
+    const pdfMakeObj = await loadPdfMake();
     const content = [
       { text: 'BGS PU College Sidlaghatta', style: 'header', alignment: 'center' },
       { text: `Test Results: ${testName}`, style: 'subheader', alignment: 'center', margin: [0, 5, 0, 0] },

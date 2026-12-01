@@ -7,6 +7,7 @@ import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAttendanceSession, getAttendanceRecords, saveAttendance } from '../api/attendanceService';
 import { calculateAttendanceStats, getNextAttendanceStatus, normalizeAttendanceStatus } from '../utils/attendanceUtils';
+import { enqueueAttendance, getQueuedAttendance, flushAttendanceQueue } from '../utils/offlineAttendanceQueue';
 import { 
   Users, 
   Printer, 
@@ -55,6 +56,45 @@ export default function AttendancePage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+
+  const refreshQueueCount = async () => {
+    try {
+      const items = await getQueuedAttendance();
+      setPendingSyncCount(items.length);
+    } catch {
+      setPendingSyncCount(0);
+    }
+  };
+
+  const handleSyncOfflineQueue = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Still offline. Connect to sync pending attendance.');
+      return;
+    }
+    setSyncingOffline(true);
+    try {
+      const { synced, remaining } = await flushAttendanceQueue(saveAttendance);
+      setPendingSyncCount(remaining);
+      if (synced > 0) {
+        toast.success(`Synced ${synced} offline attendance sheet(s)!`);
+      }
+    } catch (err) {
+      console.error('Offline queue sync error:', err);
+    } finally {
+      setSyncingOffline(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshQueueCount();
+    const onOnline = () => {
+      handleSyncOfflineQueue();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   // Auto-load if navigated with query params
   useEffect(() => {
@@ -132,21 +172,49 @@ export default function AttendancePage() {
 
   const handleSave = async () => {
     setSaving(true);
+    const recordsToSave = students.map(st => {
+      const status = normalizeAttendanceStatus(attendanceData[st.id] || 'Present');
+      return {
+        student_id: st.id,
+        status,
+        is_absent: status === 'Absent',
+        source: 'teacher'
+      };
+    });
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        await enqueueAttendance({ stream, year, cls, date, records: recordsToSave, userId: user?.id });
+        await refreshQueueCount();
+        toast.success('Offline: Attendance saved to local queue (Pending sync).');
+      } catch (qErr) {
+        console.error(qErr);
+        toast.error('Failed to store attendance in offline queue.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     try {
-      const recordsToSave = students.map(st => {
-        const status = normalizeAttendanceStatus(attendanceData[st.id] || 'Present');
-        return {
-          student_id: st.id,
-          status,
-          is_absent: status === 'Absent',
-          source: 'teacher'
-        };
-      });
       await saveAttendance(stream, year, cls, date, recordsToSave, user?.id);
       setIsExistingSession(true);
       toast.success(`Attendance saved! (${presentCount} Present, ${absentCount} Absent, ${leaveCount} Leave)`);
     } catch (err) {
       console.error(err);
+      const isNetworkFailure =
+        (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        /Failed to fetch|NetworkError|fetch/i.test(err?.message || '');
+      if (isNetworkFailure) {
+        try {
+          await enqueueAttendance({ stream, year, cls, date, records: recordsToSave, userId: user?.id });
+          await refreshQueueCount();
+          toast.success('Network unavailable: Saved to offline queue (Pending sync).');
+          return;
+        } catch (qErr) {
+          console.error(qErr);
+        }
+      }
       toast.error('Failed to save attendance.');
     } finally {
       setSaving(false);
@@ -213,6 +281,49 @@ export default function AttendancePage() {
       
       <div className="page-body fade-in" style={{ marginTop: 20 }}>
         {/* VIEW 1: BATCH SELECT */}
+        {pendingSyncCount > 0 && (
+          <div
+            role="status"
+            style={{
+              background: '#FFFBEB',
+              border: '1px solid #F59E0B',
+              borderRadius: 12,
+              padding: '12px 16px',
+              marginBottom: 16,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#92400E', fontWeight: 600, fontSize: '0.88rem' }}>
+              <AlertCircle size={18} />
+              <span>Pending sync: {pendingSyncCount} offline attendance sheet(s) queued in IndexedDB</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSyncOfflineQueue}
+              disabled={syncingOffline}
+              style={{
+                background: '#D97706',
+                color: '#fff',
+                border: 'none',
+                padding: '6px 14px',
+                borderRadius: 8,
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              <RefreshCw size={14} /> {syncingOffline ? 'Syncing...' : 'Sync Now'}
+            </button>
+          </div>
+        )}
+
         {currentView === 'BATCH_SELECT' && (
           <BatchSelectView 
             stream={stream} setStream={setStream}

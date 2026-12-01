@@ -67,6 +67,8 @@ export default function StudentProfilePage() {
   const [academicYears, setAcademicYears] = useState([]);
   const [selectedAcademicYearId, setSelectedAcademicYearId] = useState(null);
   const [yearEnrollment, setYearEnrollment] = useState(null);
+  const [partialLoadErrors, setPartialLoadErrors] = useState([]);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // Shift Modal State
   const [isShiftOpen, setIsShiftOpen] = useState(false);
@@ -140,6 +142,25 @@ export default function StudentProfilePage() {
         ]);
         if (!active) return;
 
+        const failedSections = [];
+        if (marksRes.status === 'rejected') {
+          console.error('Student marks load failed:', marksRes.reason);
+          failedSections.push('Marks');
+        }
+        if (attRes.status === 'rejected') {
+          console.error('Student attendance load failed:', attRes.reason);
+          failedSections.push('Attendance');
+        }
+        if (compRes.status === 'rejected') {
+          console.error('Student remarks load failed:', compRes.reason);
+          failedSections.push('Teacher Remarks');
+        }
+        if (reportRes.status === 'rejected') {
+          console.error('Student test report load failed:', reportRes.reason);
+          failedSections.push('Test Performance Summary');
+        }
+        setPartialLoadErrors(failedSections);
+
         const rawMarks = marksRes.status === 'fulfilled' && Array.isArray(marksRes.value) ? marksRes.value : [];
         const filteredMarks = yrFilter
           ? rawMarks.filter(m => !m.tests?.academic_year_id || m.tests.academic_year_id === yrFilter)
@@ -158,6 +179,7 @@ export default function StudentProfilePage() {
       } catch (err) {
         if (!active) return;
         console.error('Error loading academic year records:', err);
+        setPartialLoadErrors(['Student Academic Records']);
         toast.error('Failed to load academic year records.');
       } finally {
         if (active) setLoading(false);
@@ -166,7 +188,7 @@ export default function StudentProfilePage() {
 
     loadAcademicYearRecords();
     return () => { active = false; };
-  }, [id, student, selectedAcademicYearId]);
+  }, [id, student, selectedAcademicYearId, reloadNonce]);
 
   const { classNames: targetClassOptions } = useClasses(shiftForm.targetStream, shiftForm.targetYear);
 
@@ -382,6 +404,38 @@ export default function StudentProfilePage() {
             </button>
           </div>
         </div>
+
+        {partialLoadErrors.length > 0 && (
+          <div
+            role="alert"
+            className="no-print"
+            style={{
+              background: '#FEF2F2',
+              border: '1px solid #FCA5A5',
+              color: '#991B1B',
+              borderRadius: 12,
+              padding: '12px 16px',
+              marginBottom: 18,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.88rem', fontWeight: 600 }}>
+              <AlertTriangle size={18} />
+              <span>Some data could not be loaded ({partialLoadErrors.join(', ')}). Displayed totals may be incomplete.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReloadNonce(n => n + 1)}
+              style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '6px 14px', borderRadius: 8, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Header Profile Card */}
         <div style={{ background: 'var(--bg-surface)', padding: 28, borderRadius: 16, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20, marginBottom: 24, boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>

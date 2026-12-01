@@ -197,6 +197,8 @@ export default function ReportFormPage() {
   const [reportDate, setReportDate] = useState(dateParam || new Date().toISOString().split('T')[0]);
   const [reportId, setReportId] = useState(null);
   const [status, setStatus] = useState('draft');
+  const [localDraftSavedAt, setLocalDraftSavedAt] = useState(null);
+  const [hasRestoredLocalDraft, setHasRestoredLocalDraft] = useState(false);
   const [subject, setSubject] = useState('');
 
   // Last Week
@@ -321,6 +323,44 @@ export default function ReportFormPage() {
       if (data) {
         setReportId(data.id);
         setStatus(data.status);
+        const draftKey = `bgs_report_draft_${user.id}_${targetDate}`;
+        let localDraft = null;
+        if (data.status !== 'submitted') {
+          try {
+            const raw = localStorage.getItem(draftKey);
+            if (raw) localDraft = JSON.parse(raw);
+          } catch {}
+        }
+
+        if (localDraft && localDraft.updatedAt && (!data.updated_at || new Date(localDraft.updatedAt) > new Date(data.updated_at))) {
+          setSubject(localDraft.subject ?? data.subject ?? '');
+          setTopicsCovered(Array.isArray(localDraft.topicsCovered) ? localDraft.topicsCovered : []);
+          setIsNonTeaching(Boolean(localDraft.isNonTeaching));
+          setNonTeachingTasks(Array.isArray(localDraft.nonTeachingTasks) ? localDraft.nonTeachingTasks : []);
+          setIsOnSchedule(localDraft.isOnSchedule ?? true);
+          setChallenges(localDraft.challenges || '');
+          setSkipCet(Boolean(localDraft.skipCet));
+          setCetBook(localDraft.cetBook || '');
+          setCetQuestions(localDraft.cetQuestions || []);
+          setCetTests(localDraft.cetTests || []);
+          setCetDoubt(localDraft.cetDoubt || []);
+          setSkipNeet(Boolean(localDraft.skipNeet));
+          setNeetBook(localDraft.neetBook || '');
+          setNeetQuestions(localDraft.neetQuestions || []);
+          setNeetTests(localDraft.neetTests || []);
+          setNeetDoubt(localDraft.neetDoubt || []);
+          setSkipJee(Boolean(localDraft.skipJee));
+          setJeeBook(localDraft.jeeBook || '');
+          setJeeQuestions(localDraft.jeeQuestions || []);
+          setJeeTests(localDraft.jeeTests || []);
+          setJeeDoubt(localDraft.jeeDoubt || []);
+          setCheckedChapterKeys(Array.isArray(localDraft.checkedChapterKeys) ? localDraft.checkedChapterKeys : []);
+          setHasRestoredLocalDraft(true);
+          setLocalDraftSavedAt(localDraft.updatedAt);
+          return;
+        }
+
+        setHasRestoredLocalDraft(false);
         setSubject(data.subject || '');
         setCheckedChapterKeys(
           Array.isArray(data.synced_syllabus_chapters)
@@ -428,6 +468,45 @@ export default function ReportFormPage() {
         setJeeQuestions([]);
         setJeeTests([]);
         setJeeDoubt([]);
+
+        // Check for unsaved local draft on this date
+        const draftKey = `bgs_report_draft_${user.id}_${targetDate}`;
+        try {
+          const raw = localStorage.getItem(draftKey);
+          if (raw) {
+            const localDraft = JSON.parse(raw);
+            if (localDraft) {
+              if (localDraft.subject) setSubject(localDraft.subject);
+              if (Array.isArray(localDraft.topicsCovered) && localDraft.topicsCovered.length > 0) setTopicsCovered(localDraft.topicsCovered);
+              setIsNonTeaching(Boolean(localDraft.isNonTeaching));
+              if (Array.isArray(localDraft.nonTeachingTasks)) setNonTeachingTasks(localDraft.nonTeachingTasks);
+              setIsOnSchedule(localDraft.isOnSchedule ?? true);
+              setChallenges(localDraft.challenges || '');
+              setSkipCet(Boolean(localDraft.skipCet));
+              setCetBook(localDraft.cetBook || '');
+              setCetQuestions(localDraft.cetQuestions || []);
+              setCetTests(localDraft.cetTests || []);
+              setCetDoubt(localDraft.cetDoubt || []);
+              setSkipNeet(Boolean(localDraft.skipNeet));
+              setNeetBook(localDraft.neetBook || '');
+              setNeetQuestions(localDraft.neetQuestions || []);
+              setNeetTests(localDraft.neetTests || []);
+              setNeetDoubt(localDraft.neetDoubt || []);
+              setSkipJee(Boolean(localDraft.skipJee));
+              setJeeBook(localDraft.jeeBook || '');
+              setJeeQuestions(localDraft.jeeQuestions || []);
+              setJeeTests(localDraft.jeeTests || []);
+              setJeeDoubt(localDraft.jeeDoubt || []);
+              setCheckedChapterKeys(Array.isArray(localDraft.checkedChapterKeys) ? localDraft.checkedChapterKeys : []);
+              setHasRestoredLocalDraft(true);
+              setLocalDraftSavedAt(localDraft.updatedAt || null);
+            }
+          } else {
+            setHasRestoredLocalDraft(false);
+          }
+        } catch {
+          setHasRestoredLocalDraft(false);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -493,7 +572,7 @@ export default function ReportFormPage() {
       // Unified one-step syllabus progress sync for checked chapters
       if (checkedChapterKeys.length > 0) {
         const toSync = activeSyllabusChapters.filter(c => checkedChapterKeys.includes(c.key));
-        await Promise.allSettled(
+        const syncResults = await Promise.allSettled(
           toSync.map(c =>
             saveChapterProgressRecord(
               c.assignment,
@@ -506,9 +585,18 @@ export default function ReportFormPage() {
             )
           )
         );
+        const failedSyncs = syncResults.filter(r => r.status === 'rejected').length;
+        if (failedSyncs > 0) {
+          toast.error(`Report saved, but ${failedSyncs} syllabus chapter(s) failed to sync.`);
+        }
       }
 
       setStatus(newStatus);
+      try {
+        localStorage.removeItem(`bgs_report_draft_${user.id}_${reportDate}`);
+        setHasRestoredLocalDraft(false);
+        setLocalDraftSavedAt(null);
+      } catch {}
 
       if (newStatus === 'submitted') {
         toast.success('Report submitted successfully!');
@@ -523,6 +611,35 @@ export default function ReportFormPage() {
       setSaving(false);
     }
   };
+
+  // Autosave report draft locally to prevent data loss on refresh/offline
+  useEffect(() => {
+    if (loading || !user?.id || status === 'submitted') return;
+    const timer = setTimeout(() => {
+      try {
+        const updatedAt = new Date().toISOString();
+        const draftPayload = {
+          subject, topicsCovered, isNonTeaching, nonTeachingTasks, isOnSchedule, challenges,
+          skipCet, cetBook, cetQuestions, cetTests, cetDoubt,
+          skipNeet, neetBook, neetQuestions, neetTests, neetDoubt,
+          skipJee, jeeBook, jeeQuestions, jeeTests, jeeDoubt,
+          checkedChapterKeys, updatedAt
+        };
+        localStorage.setItem(`bgs_report_draft_${user.id}_${reportDate}`, JSON.stringify(draftPayload));
+        setLocalDraftSavedAt(updatedAt);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    loading, user?.id, reportDate, status,
+    subject, topicsCovered, isNonTeaching, nonTeachingTasks, isOnSchedule, challenges,
+    skipCet, cetBook, cetQuestions, cetTests, cetDoubt,
+    skipNeet, neetBook, neetQuestions, neetTests, neetDoubt,
+    skipJee, jeeBook, jeeQuestions, jeeTests, jeeDoubt,
+    checkedChapterKeys
+  ]);
 
   const isReadOnly = status === 'submitted';
 
@@ -555,6 +672,11 @@ export default function ReportFormPage() {
               <span className="badge badge-submitted">Submitted</span>
             ) : (
               <span className="badge badge-draft">Draft</span>
+            )}
+            {!isReadOnly && (hasRestoredLocalDraft || localDraftSavedAt) && (
+              <span className="badge" style={{ background: '#EFF6FF', color: '#1D4ED8' }}>
+                {hasRestoredLocalDraft ? 'Local draft restored' : 'Autosaved locally'}
+              </span>
             )}
           </div>
           <p style={{ margin: '6px 0 0 0', fontSize: 13, color: 'var(--text-muted)' }}>

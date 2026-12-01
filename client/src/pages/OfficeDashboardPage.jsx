@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { UploadCloud, CheckCircle, AlertTriangle, FileSpreadsheet, Trash2, Clock, LogOut } from 'lucide-react';
-import { read, utils } from 'xlsx';
 import { getAllTeachers } from '../data/profileService';
 import { logBiometricUpload, upsertBiometricRecords } from '../api/biometricService';
 import { useAuth } from '../context/AuthContext';
@@ -211,8 +210,9 @@ export default function OfficeDashboardPage() {
     setFile(selectedFile);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
+        const { read, utils } = await import('xlsx');
         const data = new Uint8Array(e.target.result);
         const workbook = read(data, { type: 'array' });
         const sheetName = workbook.SheetNames[0];

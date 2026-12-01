@@ -134,7 +134,7 @@ export default function Layout({ children }) {
   const roleDisplay = profile?.role === 'admin' ? 'Administrator' : 'Teacher';
   const avatarUrl = user?.user_metadata?.avatar_url || null;
 
-  if (isOffline) {
+  if (isOffline && !location.pathname.startsWith('/attendance')) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0B0F19', color: '#F8FAFC', padding: 24, textAlign: 'center' }}>
         <div style={{ marginBottom: 24 }}>

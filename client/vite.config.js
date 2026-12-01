@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'logo.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 5000000
@@ -34,6 +34,20 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-recharts', test: /node_modules[\\/]recharts/ },
+            { name: 'vendor-motion', test: /node_modules[\\/]framer-motion/ },
+            { name: 'vendor-supabase', test: /node_modules[\\/]@supabase/ },
+            { name: 'vendor-icons', test: /node_modules[\\/]lucide-react/ },
+          ]
+        }
+      }
+    }
+  },
   server: {
     port: 5173
   }

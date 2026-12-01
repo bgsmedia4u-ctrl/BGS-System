@@ -1,37 +1,38 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute, AdminRoute, OfficeRoute } from './components/ProtectedRoute';
+import PwaUpdatePrompt from './components/PwaUpdatePrompt';
 
-// Pages - Imported statically to eliminate Vite dynamic module loading failures in production
-import LoginPage from './pages/LoginPage';
-import AdminLoginPage from './pages/AdminLoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import ReportFormPage from './pages/ReportFormPage';
-import AdminExportPage from './pages/AdminExportPage';
-import AdminPortalPage from './pages/AdminPortalPage';
-import AttendancePage from './pages/AttendancePage';
-import MarksPage from './pages/MarksPage';
-import TeacherMeetingsPage from './pages/TeacherMeetingsPage';
-import AnalyticsDashboardPage from './pages/AnalyticsDashboardPage';
-import LeaveManagementPage from './pages/LeaveManagementPage';
-import SyllabusTrackerPage from './pages/SyllabusTrackerPage';
-import TimetablePage from './pages/TimetablePage';
-import TasksPage from './pages/TasksPage';
-import StudentManagementPage from './pages/StudentManagementPage';
-import StudentProfilePage from './pages/StudentProfilePage';
-import StaffManagementPage from './pages/StaffManagementPage';
-import AcademicManagementPage from './pages/AcademicManagementPage';
-import SettingsPage from './pages/SettingsPage';
-import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
-import TermsPage from './pages/TermsPage';
-import FreeTeachersPage from './pages/FreeTeachersPage';
-import TransportationPage from './pages/TransportationPage';
-import AlumniPage from './pages/AlumniPage';
-import OfficeDashboardPage from './pages/OfficeDashboardPage';
-import AdminAttendanceDashboard from './pages/AdminAttendanceDashboard';
+// Route-level code splitting for faster initial bundle load
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const ReportFormPage = lazy(() => import('./pages/ReportFormPage'));
+const AdminExportPage = lazy(() => import('./pages/AdminExportPage'));
+const AdminPortalPage = lazy(() => import('./pages/AdminPortalPage'));
+const AttendancePage = lazy(() => import('./pages/AttendancePage'));
+const MarksPage = lazy(() => import('./pages/MarksPage'));
+const TeacherMeetingsPage = lazy(() => import('./pages/TeacherMeetingsPage'));
+const AnalyticsDashboardPage = lazy(() => import('./pages/AnalyticsDashboardPage'));
+const LeaveManagementPage = lazy(() => import('./pages/LeaveManagementPage'));
+const SyllabusTrackerPage = lazy(() => import('./pages/SyllabusTrackerPage'));
+const TimetablePage = lazy(() => import('./pages/TimetablePage'));
+const TasksPage = lazy(() => import('./pages/TasksPage'));
+const StudentManagementPage = lazy(() => import('./pages/StudentManagementPage'));
+const StudentProfilePage = lazy(() => import('./pages/StudentProfilePage'));
+const StaffManagementPage = lazy(() => import('./pages/StaffManagementPage'));
+const AcademicManagementPage = lazy(() => import('./pages/AcademicManagementPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const FreeTeachersPage = lazy(() => import('./pages/FreeTeachersPage'));
+const TransportationPage = lazy(() => import('./pages/TransportationPage'));
+const AlumniPage = lazy(() => import('./pages/AlumniPage'));
+const OfficeDashboardPage = lazy(() => import('./pages/OfficeDashboardPage'));
+const AdminAttendanceDashboard = lazy(() => import('./pages/AdminAttendanceDashboard'));
 
 
 function App() {
@@ -47,6 +48,7 @@ function App() {
           }
         }}
       />
+      <PwaUpdatePrompt />
       <Suspense fallback={
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: 'var(--bg-main)' }}>
           <div style={{ color: 'var(--text-secondary)' }}>Loading modules...</div>

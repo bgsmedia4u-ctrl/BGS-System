@@ -50,53 +50,21 @@ export async function getAllStudents() {
 
 // ─── Query Student Marks with Test Metadata ───
 export async function getStudentMarks(studentId) {
-  try {
-    let markEntries = [];
-    // Attempt standard relationship join
-    const { data, error } = await supabase
-      .from('mark_entries')
-      .select('*, tests(*)')
-      .eq('student_id', studentId);
+  const { data, error } = await supabase
+    .from('mark_entries')
+    .select('*, tests(*)')
+    .eq('student_id', studentId);
 
-    if (error) {
-      // Fallback: Query mark_entries and hydrate tests separately
-      const { data: rawEntries, error: rawError } = await supabase
-        .from('mark_entries')
-        .select('*')
-        .eq('student_id', studentId);
-
-      if (!rawError && rawEntries && rawEntries.length > 0) {
-        const testIds = [...new Set(rawEntries.map(e => e.test_id).filter(Boolean))];
-        if (testIds.length > 0) {
-          const { data: testRows } = await supabase
-            .from('tests')
-            .select('*')
-            .in('id', testIds);
-          const testMap = new Map((testRows || []).map(t => [t.id, t]));
-          markEntries = rawEntries.map(e => ({
-            ...e,
-            tests: testMap.get(e.test_id) || null
-          }));
-        } else {
-          markEntries = rawEntries;
-        }
-      }
-    } else if (data) {
-      markEntries = data;
-    }
-
-    // Sort by test date/creation descending
-    const sorted = markEntries.sort((a, b) => {
-      const dateA = new Date(a.tests?.created_at || a.created_at || 0);
-      const dateB = new Date(b.tests?.created_at || b.created_at || 0);
-      return dateB - dateA;
-    });
-
-    return sorted;
-  } catch (err) {
-    console.error('getStudentMarks error:', err);
-    return [];
+  if (error) {
+    console.error('getStudentMarks error:', error);
+    throw error;
   }
+
+  return (data || []).sort((a, b) => {
+    const dateA = new Date(a.tests?.created_at || a.created_at || 0);
+    const dateB = new Date(b.tests?.created_at || b.created_at || 0);
+    return dateB - dateA;
+  });
 }
 
 // ─── Query Historical Enrollment for Academic Year ───
@@ -114,65 +82,35 @@ export async function getStudentEnrollmentForYear(studentId, academicYearId) {
 
 // ─── Query Comprehensive Test & Marks Report ───
 export async function getStudentTestReport(studentId, stream, year, cls, academicYearId = null) {
-  // 1. Fetch all tests conducted for this student's batch
-  let batchTests = [];
-  try {
-    const canonicalClass = normalizeClassName(cls) || cls;
-    let query = supabase
-      .from('tests')
-      .select('*')
-      .eq('stream', stream)
-      .eq('year', year)
-      .eq('class', canonicalClass)
-      .order('created_at', { ascending: false });
-    if (academicYearId && academicYearId !== 'ALL') {
-      query = query.eq('academic_year_id', academicYearId);
-    }
-    const { data, error } = await query;
-    if (!error && data) {
-      batchTests = data;
-    }
-  } catch (e) {
-    console.warn('Failed to fetch batch tests:', e);
+  const canonicalClass = normalizeClassName(cls) || cls;
+  let query = supabase
+    .from('tests')
+    .select('*')
+    .eq('stream', stream)
+    .eq('year', year)
+    .eq('class', canonicalClass)
+    .order('created_at', { ascending: false });
+
+  if (academicYearId && academicYearId !== 'ALL') {
+    query = query.eq('academic_year_id', academicYearId);
   }
 
-  // 2. Fetch all mark entries recorded for this student (with relational fallback)
-  let markEntries = [];
-  try {
-    const { data, error } = await supabase
-      .from('mark_entries')
-      .select('*, tests(*)')
-      .eq('student_id', studentId);
+  const [testsResult, entriesResult] = await Promise.all([
+    query,
+    supabase.from('mark_entries').select('*, tests(*)').eq('student_id', studentId)
+  ]);
 
-    if (error) {
-      // Fallback query if embedded join fails
-      const { data: rawEntries } = await supabase
-        .from('mark_entries')
-        .select('*')
-        .eq('student_id', studentId);
-
-      if (rawEntries && rawEntries.length > 0) {
-        const testIds = [...new Set(rawEntries.map(e => e.test_id).filter(Boolean))];
-        if (testIds.length > 0) {
-          const { data: testRows } = await supabase
-            .from('tests')
-            .select('*')
-            .in('id', testIds);
-          const testMap = new Map((testRows || []).map(t => [t.id, t]));
-          markEntries = rawEntries.map(e => ({
-            ...e,
-            tests: testMap.get(e.test_id) || null
-          }));
-        } else {
-          markEntries = rawEntries;
-        }
-      }
-    } else if (data) {
-      markEntries = data;
-    }
-  } catch (e) {
-    console.warn('Failed to fetch student mark entries:', e);
+  if (testsResult.error) {
+    console.error('Failed to fetch batch tests:', testsResult.error);
+    throw testsResult.error;
   }
+  if (entriesResult.error) {
+    console.error('Failed to fetch student mark entries:', entriesResult.error);
+    throw entriesResult.error;
+  }
+
+  const batchTests = testsResult.data || [];
+  const markEntries = entriesResult.data || [];
 
   const markMap = new Map();
   markEntries.forEach(me => {
@@ -283,116 +221,61 @@ export async function getStudentTestReport(studentId, stream, year, cls, academi
 
 // ─── Query Student Attendance History ───
 export async function getStudentAttendance(studentId, academicYearId = null) {
-  try {
-    let attendanceData = [];
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('*, attendance_sessions(*)')
-      .eq('student_id', studentId);
+  const { data, error } = await supabase
+    .from('attendance_records')
+    .select('*, attendance_sessions(*)')
+    .eq('student_id', studentId);
 
-    if (error) {
-      // Fallback query if embedded join fails
-      const { data: rawRecords, error: rawError } = await supabase
-        .from('attendance_records')
-        .select('*')
-        .eq('student_id', studentId);
-
-      if (!rawError && rawRecords && rawRecords.length > 0) {
-        const sessionIds = [...new Set(rawRecords.map(r => r.session_id).filter(Boolean))];
-        if (sessionIds.length > 0) {
-          const { data: sessionRows } = await supabase
-            .from('attendance_sessions')
-            .select('*')
-            .in('id', sessionIds);
-          const sessionMap = new Map((sessionRows || []).map(s => [s.id, s]));
-          attendanceData = rawRecords.map(r => ({
-            ...r,
-            attendance_sessions: sessionMap.get(r.session_id) || null
-          }));
-        } else {
-          attendanceData = rawRecords;
-        }
-      }
-    } else if (data) {
-      attendanceData = data;
-    }
-
-    if (academicYearId && academicYearId !== 'ALL') {
-      attendanceData = attendanceData.filter(
-        r => r.attendance_sessions?.academic_year_id === academicYearId
-      );
-    }
-
-    // Sort by session date descending
-    const sorted = attendanceData.sort((a, b) => {
-      const dateA = new Date(a.attendance_sessions?.date || a.created_at || 0);
-      const dateB = new Date(b.attendance_sessions?.date || b.created_at || 0);
-      return dateB - dateA;
-    });
-
-    return sorted;
-  } catch (err) {
-    console.error('getStudentAttendance error:', err);
-    return [];
+  if (error) {
+    console.error('getStudentAttendance error:', error);
+    throw error;
   }
+
+  let attendanceData = data || [];
+  if (academicYearId && academicYearId !== 'ALL') {
+    attendanceData = attendanceData.filter(
+      r => r.attendance_sessions?.academic_year_id === academicYearId
+    );
+  }
+
+  return attendanceData.sort((a, b) => {
+    const dateA = new Date(a.attendance_sessions?.date || a.created_at || 0);
+    const dateB = new Date(b.attendance_sessions?.date || b.created_at || 0);
+    return dateB - dateA;
+  });
 }
 
 // ─── Query Compliances & Teacher Remarks ───
 export async function getStudentCompliances(studentId, academicYearId = null) {
-  try {
-    let records = [];
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('remarks, attendance_sessions(date, academic_year_id)')
-      .eq('student_id', studentId)
-      .not('remarks', 'is', null)
-      .not('remarks', 'eq', '');
+  const { data, error } = await supabase
+    .from('attendance_records')
+    .select('remarks, attendance_sessions(date, academic_year_id)')
+    .eq('student_id', studentId)
+    .not('remarks', 'is', null)
+    .not('remarks', 'eq', '');
 
-    if (error) {
-      // Fallback query
-      const { data: rawRecords } = await supabase
-        .from('attendance_records')
-        .select('remarks, session_id')
-        .eq('student_id', studentId)
-        .not('remarks', 'is', null)
-        .not('remarks', 'eq', '');
-
-      if (rawRecords && rawRecords.length > 0) {
-        const sessionIds = [...new Set(rawRecords.map(r => r.session_id).filter(Boolean))];
-        const { data: sessionRows } = await supabase
-          .from('attendance_sessions')
-          .select('id, date, academic_year_id')
-          .in('id', sessionIds);
-        const sessionMap = new Map((sessionRows || []).map(s => [s.id, s]));
-        records = rawRecords.map(r => ({
-          remarks: r.remarks,
-          attendance_sessions: sessionMap.get(r.session_id) || null
-        }));
-      }
-    } else if (data) {
-      records = data;
-    }
-
-    if (academicYearId && academicYearId !== 'ALL') {
-      records = records.filter(
-        r => r.attendance_sessions?.academic_year_id === academicYearId
-      );
-    }
-
-    const sorted = records.sort((a, b) => {
-      const dateA = new Date(a.attendance_sessions?.date || 0);
-      const dateB = new Date(b.attendance_sessions?.date || 0);
-      return dateB - dateA;
-    });
-
-    return sorted.map(item => ({
-      date: item.attendance_sessions?.date,
-      remark: item.remarks
-    }));
-  } catch (err) {
-    console.error('getStudentCompliances error:', err);
-    return [];
+  if (error) {
+    console.error('getStudentCompliances error:', error);
+    throw error;
   }
+
+  let records = data || [];
+  if (academicYearId && academicYearId !== 'ALL') {
+    records = records.filter(
+      r => r.attendance_sessions?.academic_year_id === academicYearId
+    );
+  }
+
+  const sorted = records.sort((a, b) => {
+    const dateA = new Date(a.attendance_sessions?.date || 0);
+    const dateB = new Date(b.attendance_sessions?.date || 0);
+    return dateB - dateA;
+  });
+
+  return sorted.map(item => ({
+    date: item.attendance_sessions?.date,
+    remark: item.remarks
+  }));
 }
 
 // ─── Uniqueness & Roll Number Helpers ───

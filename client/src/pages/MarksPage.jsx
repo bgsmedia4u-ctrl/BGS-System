@@ -352,15 +352,18 @@ function EnterMarksView({ tests, students }) {
   const [markData, setMarkData] = useState({}); // { studentId: { subjectName: value, is_absent: boolean } }
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [localSavedAt, setLocalSavedAt] = useState(null);
   const navigate = useNavigate();
 
   const selectedTest = tests.find(t => t.id === selectedTestId);
 
-  // Load existing entries when test changes
+  // Load existing entries when test changes (and restore unsaved local draft if present)
   useEffect(() => {
-    if (!selectedTestId) return;
+    if (!selectedTestId || !selectedTest) return;
     const fetchEntries = async () => {
       setLoading(true);
+      setDraftRestored(false);
       try {
         const entries = await getMarkEntries(selectedTestId);
         const nextData = {};
@@ -380,6 +383,23 @@ function EnterMarksView({ tests, students }) {
             nextData[e.student_id].is_absent = e.is_absent;
           }
         });
+
+        try {
+          const rawDraft = localStorage.getItem(`bgs_marks_draft_${selectedTestId}`);
+          if (rawDraft) {
+            const parsedDraft = JSON.parse(rawDraft);
+            if (parsedDraft?.markData) {
+              Object.keys(nextData).forEach(stId => {
+                if (parsedDraft.markData[stId]) {
+                  nextData[stId] = parsedDraft.markData[stId];
+                }
+              });
+              setDraftRestored(true);
+              setLocalSavedAt(parsedDraft.updatedAt || null);
+            }
+          }
+        } catch {}
+
         setMarkData(nextData);
       } catch (err) {
         toast.error('Failed to load marks.');
@@ -390,27 +410,44 @@ function EnterMarksView({ tests, students }) {
     fetchEntries();
   }, [selectedTestId, students, selectedTest]);
 
+  const persistLocalDraft = (nextMarkData) => {
+    if (!selectedTestId) return;
+    try {
+      const updatedAt = new Date().toISOString();
+      localStorage.setItem(`bgs_marks_draft_${selectedTestId}`, JSON.stringify({ markData: nextMarkData, updatedAt }));
+      setLocalSavedAt(updatedAt);
+    } catch {}
+  };
+
   const handleMarkChange = (studentId, subjectName, value) => {
-    setMarkData(prev => ({
-      ...prev,
-      [studentId]: {
-        ...prev[studentId],
-        marks: {
-          ...prev[studentId].marks,
-          [subjectName]: value
+    setMarkData(prev => {
+      const updated = {
+        ...prev,
+        [studentId]: {
+          ...prev[studentId],
+          marks: {
+            ...prev[studentId].marks,
+            [subjectName]: value
+          }
         }
-      }
-    }));
+      };
+      persistLocalDraft(updated);
+      return updated;
+    });
   };
 
   const handleAbsentChange = (studentId, checked) => {
-    setMarkData(prev => ({
-      ...prev,
-      [studentId]: {
-        ...prev[studentId],
-        is_absent: checked
-      }
-    }));
+    setMarkData(prev => {
+      const updated = {
+        ...prev,
+        [studentId]: {
+          ...prev[studentId],
+          is_absent: checked
+        }
+      };
+      persistLocalDraft(updated);
+      return updated;
+    });
   };
 
   const handleSave = async () => {
@@ -435,6 +472,11 @@ function EnterMarksView({ tests, students }) {
       }));
       
       await saveMarkEntries(selectedTestId, entriesToSave);
+      try {
+        localStorage.removeItem(`bgs_marks_draft_${selectedTestId}`);
+        setDraftRestored(false);
+        setLocalSavedAt(null);
+      } catch {}
       toast.success('Marks saved successfully!');
     } catch (err) {
       toast.error('Failed to save marks.');
@@ -521,7 +563,14 @@ function EnterMarksView({ tests, students }) {
             </table>
           </div>
           
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {draftRestored
+                ? `Unsaved local draft restored (${localSavedAt ? new Date(localSavedAt).toLocaleTimeString() : 'cached'})`
+                : localSavedAt
+                  ? `Draft autosaved locally at ${new Date(localSavedAt).toLocaleTimeString()}`
+                  : ''}
+            </div>
             <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
               <Save size={16} /> {saving ? 'Saving...' : 'Save All Marks'}
             </button>

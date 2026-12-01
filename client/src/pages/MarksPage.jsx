@@ -5,12 +5,13 @@ import { supabase } from '../api/supabase';
 import Layout from '../components/Layout';
 import { 
   getTestsByBatch, 
-  getClassOptions, 
   createTest, 
   getStudentsByBatch, 
   getMarkEntries, 
   saveMarkEntries 
 } from '../api/marksService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import { pdfService } from '../api/pdfService';
 import { 
   BookOpen, 
@@ -149,7 +150,7 @@ export default function MarksPage() {
 // ─── VIEWS ───
 
 function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, onContinue, departments }) {
-  const classOptions = getClassOptions(stream, year);
+  const { classNames: classOptions } = useClasses(stream, year);
   
   // Auto-select first class if options change
   useEffect(() => {
@@ -188,7 +189,7 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, onCont
         <label className="form-label">Class</label>
         <select className="form-select" value={cls} onChange={e => setCls(e.target.value)}>
           <option value="">-- Select Class --</option>
-          {classOptions.map(c => <option key={c} value={c}>{c}</option>)}
+          <ClassSelectOptions classes={classOptions} />
         </select>
       </div>
 
@@ -231,7 +232,7 @@ function CreateTestView({ stream, year, cls, userId, onSuccess }) {
   const [subjects, setSubjects] = useState([{ name: '', maxMarks: '' }]);
   const [selectedClasses, setSelectedClasses] = useState([cls]);
   const [loading, setLoading] = useState(false);
-  const classOptions = getClassOptions(stream, year);
+  const { classNames: classOptions } = useClasses(stream, year);
 
   const handleAddSubject = () => {
     setSubjects([...subjects, { name: '', maxMarks: '' }]);

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
+import { normalizeClassName } from '../api/classService';
+import { useClasses } from '../hooks/useClasses';
 import Layout from '../components/Layout';
 import { Settings, User, BookOpen, Shield, FileText, Save, Check, Lock, Bell, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -35,23 +37,6 @@ const AVAILABLE_YEARS = [
   'Both 1st & 2nd PUC'
 ];
 
-const STANDARD_CLASSES = [
-  '1st FTB - 1',
-  '2nd FTB - 1',
-  '1st FTB - 2',
-  '2nd FTB - 2',
-  '1st FTB - 3',
-  '2nd FTB - 3',
-  '1st CS',
-  '2nd CS',
-  '1st Class A',
-  '2nd Class A',
-  '1st Class B',
-  '2nd Class B',
-  '1st Inspire',
-  '2nd Inspire'
-];
-
 export default function SettingsPage() {
   const { user, profile, refreshProfile } = useAuth();
   
@@ -59,10 +44,18 @@ export default function SettingsPage() {
   const [subject, setSubject] = useState('');
   const [stream, setStream] = useState('Science');
   const [academicYear, setAcademicYear] = useState('1st PUC');
-  const [selectedClasses, setSelectedClasses] = useState(['1st FTB', '2nd FTB - 02']);
+  const [selectedClasses, setSelectedClasses] = useState(['FTB - 1', 'FTB - 2']);
   const [saving, setSaving] = useState(false);
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [smsNotifications, setSmsNotifications] = useState(true);
+
+  const lookupStream = stream === 'Science' || stream === 'Commerce' ? stream : undefined;
+  const lookupYear = academicYear.includes('1st') && !academicYear.includes('Both')
+    ? '1st Year'
+    : academicYear.includes('2nd') && !academicYear.includes('Both')
+      ? '2nd Year'
+      : undefined;
+  const { classNames: standardClassOptions } = useClasses(lookupStream, lookupYear);
 
   useEffect(() => {
     if (profile) {
@@ -71,7 +64,11 @@ export default function SettingsPage() {
       setStream(profile.stream || 'Science');
       setAcademicYear(profile.academic_year || '1st PUC');
       if (profile.assigned_classes) {
-        setSelectedClasses(profile.assigned_classes.split(',').map(c => c.trim()).filter(Boolean));
+        const normalized = profile.assigned_classes
+          .split(',')
+          .map(c => normalizeClassName(c) || c.trim())
+          .filter(Boolean);
+        setSelectedClasses(Array.from(new Set(normalized)));
       }
     } else if (user) {
       setDisplayName(user.user_metadata?.full_name || user.email?.split('@')[0] || '');
@@ -88,7 +85,7 @@ export default function SettingsPage() {
           const years = [...new Set(data.map(d => d.academic_year))];
           if (years.length > 1) setAcademicYear('Both 1st & 2nd PUC');
           else setAcademicYear(years[0] || '1st PUC');
-          const classes = [...new Set(data.map(d => d.class_name))];
+          const classes = [...new Set(data.map(d => normalizeClassName(d.class_name) || d.class_name).filter(Boolean))];
           if (classes.length > 0) setSelectedClasses(classes);
         }
       } catch (err) {
@@ -295,7 +292,7 @@ export default function SettingsPage() {
                 Assigned Classes / Sections (Select 2 or more) *
               </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
-                {STANDARD_CLASSES.map(cls => {
+                {standardClassOptions.map(cls => {
                   const isSelected = selectedClasses.includes(cls);
                   return (
                     <button

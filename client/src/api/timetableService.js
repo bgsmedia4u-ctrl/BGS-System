@@ -1,7 +1,9 @@
 import { supabase } from './supabase';
+import { normalizeClassName, getClassId } from './classService';
 
 export async function getTimetable(stream, year, classVal) {
   try {
+    const canonicalClass = normalizeClassName(classVal) || classVal;
     const { data, error } = await supabase
       .from('timetable')
       .select(`
@@ -10,7 +12,7 @@ export async function getTimetable(stream, year, classVal) {
       `)
       .eq('stream', stream)
       .eq('year', year)
-      .eq('class', classVal);
+      .eq('class', canonicalClass);
 
     if (error) {
       console.error('Timetable query failed:', error.message);
@@ -43,10 +45,15 @@ export async function getTeacherTimetable(teacherId) {
 
 export async function updateTimetableEntry(entryData) {
   try {
+    const stream = entryData.stream || 'Science';
+    const year = entryData.year || '1st Year';
+    const canonicalClass = normalizeClassName(entryData.class) || entryData.class || 'FTB - 1';
+    const classId = await getClassId(stream, year, canonicalClass);
     const payload = {
-      stream: entryData.stream || 'General',
-      year: entryData.year || '1st Year',
-      class: entryData.class || '1st FTB',
+      stream,
+      year,
+      class: canonicalClass,
+      ...(classId ? { class_id: classId } : {}),
       day_of_week: entryData.day_of_week,
       period: entryData.period,
       subject: entryData.subject || 'Free Hour',

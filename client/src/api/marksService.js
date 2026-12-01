@@ -1,63 +1,23 @@
 import { supabase } from './supabase';
+import { CANONICAL_CLASSES, normalizeClassName, getClassId } from './classService';
 
 // ─── Batch class options ───
-export const CLASS_OPTIONS = {
-  'Science|1st Year': ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'],
-  'Science|2nd Year': ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'],
-  'Commerce|1st Year': ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'],
-  'Commerce|2nd Year': ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'],
-};
+export const CLASS_OPTIONS = CANONICAL_CLASSES;
 
 export function getClassOptions(stream, year) {
   return CLASS_OPTIONS[`${stream}|${year}`] || [];
 }
 
-// Helper to normalize and match class name variants (e.g. 'FTB - 1', 'FTB 01', 'FTB-01', 'CS', 'Class A')
-export function getClassVariants(cls) {
-  if (!cls) return [];
-  const normalized = cls.trim();
-  const variants = new Set([normalized]);
-
-  // Match FTB variations (FTB - 1, FTB-1, FTB 01, FTB-01, FTB 1, etc.)
-  const ftbMatch = normalized.match(/ftb\s*[-_]?\s*0?([1-9])/i);
-  if (ftbMatch) {
-    const num = ftbMatch[1];
-    variants.add(`FTB - ${num}`);
-    variants.add(`FTB-${num}`);
-    variants.add(`FTB ${num}`);
-    variants.add(`FTB - 0${num}`);
-    variants.add(`FTB-0${num}`);
-    variants.add(`FTB 0${num}`);
-  }
-
-  // Match CS variations
-  if (/^(cs|computer science)$/i.test(normalized)) {
-    variants.add('CS');
-    variants.add('Computer Science');
-  }
-
-  // Match Class A / Class B variations
-  const classMatch = normalized.match(/class\s*([a-z])/i);
-  if (classMatch) {
-    const letter = classMatch[1].toUpperCase();
-    variants.add(`Class ${letter}`);
-    variants.add(`Class-${letter}`);
-    variants.add(`Class${letter}`);
-  }
-
-  return Array.from(variants);
-}
-
 // ─── Students ───
 export async function getStudentsByBatch(stream, year, cls) {
   try {
-    const variants = getClassVariants(cls);
+    const canonicalClass = normalizeClassName(cls) || cls;
     const { data, error } = await supabase
       .from('students')
       .select('*')
       .eq('stream', stream)
       .eq('year', year)
-      .in('class', variants.length > 0 ? variants : [cls]);
+      .eq('class', canonicalClass);
 
     if (error) {
       console.error('Students query failed:', error.message);
@@ -91,13 +51,13 @@ async function assertNotAdmin() {
 // ─── Tests ───
 export async function getTestsByBatch(stream, year, cls) {
   await assertNotAdmin();
-  const variants = getClassVariants(cls);
+  const canonicalClass = normalizeClassName(cls) || cls;
   const { data, error } = await supabase
     .from('tests')
     .select('*')
     .eq('stream', stream)
     .eq('year', year)
-    .in('class', variants.length > 0 ? variants : [cls])
+    .eq('class', canonicalClass)
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -106,16 +66,21 @@ export async function getTestsByBatch(stream, year, cls) {
 
 export async function createTest(name, stream, year, cls, subjects, userId) {
   await assertNotAdmin();
+  const canonicalClass = normalizeClassName(cls) || cls;
+  const classId = await getClassId(stream, year, canonicalClass);
+  const payload = {
+    name,
+    stream,
+    year,
+    class: canonicalClass,
+    subjects,
+    created_by: userId,
+  };
+  if (classId) payload.class_id = classId;
+
   const { data, error } = await supabase
     .from('tests')
-    .insert({
-      name,
-      stream,
-      year,
-      class: cls,
-      subjects,
-      created_by: userId,
-    })
+    .insert(payload)
     .select()
     .single();
 

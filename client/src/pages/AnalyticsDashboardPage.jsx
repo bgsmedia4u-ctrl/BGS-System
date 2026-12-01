@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getStudentAnalytics, getStreamToppers, getIrregularStudents } from '../api/analyticsService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import Layout from '../components/Layout';
 import { PieChart, TrendingDown, Users, AlertTriangle, Calendar, Award, Trophy, Send, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -10,7 +12,14 @@ export default function AnalyticsDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [stream, setStream] = useState('Science');
   const [year, setYear] = useState('1st Year');
-  const [cls, setCls] = useState('1st FTB');
+  const [cls, setCls] = useState('FTB - 1');
+  const { classNames } = useClasses(stream, year);
+
+  useEffect(() => {
+    if (classNames.length > 0 && !classNames.includes(cls)) {
+      setCls(classNames[0]);
+    }
+  }, [classNames, cls]);
   
   // Analytics State
   const [analytics, setAnalytics] = useState(null);
@@ -284,20 +293,7 @@ export default function AnalyticsDashboardPage() {
           <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
             <label className="form-label">Class</label>
             <select className="form-input" value={cls} onChange={e => setCls(e.target.value)}>
-              <option value="1st FTB - 1">1st FTB - 1</option>
-              <option value="2nd FTB - 1">2nd FTB - 1</option>
-              <option value="1st FTB - 2">1st FTB - 2</option>
-              <option value="2nd FTB - 2">2nd FTB - 2</option>
-              <option value="1st FTB - 3">1st FTB - 3</option>
-              <option value="2nd FTB - 3">2nd FTB - 3</option>
-              <option value="1st CS">1st CS</option>
-              <option value="2nd CS">2nd CS</option>
-              <option value="1st Class A">1st Class A</option>
-              <option value="2nd Class A">2nd Class A</option>
-              <option value="1st Class B">1st Class B</option>
-              <option value="2nd Class B">2nd Class B</option>
-              <option value="1st Inspire">1st Inspire</option>
-              <option value="2nd Inspire">2nd Inspire</option>
+              <ClassSelectOptions classes={classNames} />
             </select>
           </div>
         </div>

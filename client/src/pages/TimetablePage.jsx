@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { getTimetable, getTeacherTimetable, updateTimetableEntry, deleteTimetableEntry } from '../api/timetableService';
+import { fetchClasses, normalizeClassName } from '../api/classService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAllTeachers } from '../data/profileService';
 import { supabase } from '../api/supabase';
 import Layout from '../components/Layout';
@@ -33,12 +36,12 @@ export default function TimetablePage({ isAdmin = false }) {
   // Filters (for Admin to view specific class matrices)
   const [stream, setStream] = useState('Science');
   const [year, setYear] = useState('1st Year');
-  const [cls, setCls] = useState('1st FTB');
+  const [cls, setCls] = useState('FTB - 1');
 
   // Dynamic Options from DB
   const [departments, setDepartments] = useState([]);
   const [subjects, setSubjects] = useState([]);
-  const [classes, setClasses] = useState([]);
+  const { classNames: filterClassNames } = useClasses(stream, year);
 
   // Slot Editor Modal State
   const [activeModal, setActiveModal] = useState(null); // { day, period, entry }
@@ -46,9 +49,22 @@ export default function TimetablePage({ isAdmin = false }) {
   const [formSubject, setFormSubject] = useState('');
   const [formStream, setFormStream] = useState('Science');
   const [formYear, setFormYear] = useState('1st Year');
-  const [formClass, setFormClass] = useState('1st FTB');
+  const [formClass, setFormClass] = useState('FTB - 1');
+  const { classNames: modalClassNames } = useClasses(formStream, formYear);
   const [formTeacherId, setFormTeacherId] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (filterClassNames.length > 0 && !filterClassNames.includes(cls)) {
+      setCls(filterClassNames[0]);
+    }
+  }, [filterClassNames, cls]);
+
+  useEffect(() => {
+    if (modalClassNames.length > 0 && !modalClassNames.includes(formClass)) {
+      setFormClass(modalClassNames[0]);
+    }
+  }, [modalClassNames, formClass]);
 
   useEffect(() => {
     if (isAdmin) {
@@ -64,18 +80,6 @@ export default function TimetablePage({ isAdmin = false }) {
       if (!user?.id) return;
       const data = await getTeacherTimetable(user.id);
       setTimetable(data || []);
-      
-      // Load institutional dropdowns for suggestions
-      if (profile?.institution_id) {
-        const [deptRes, subjRes, clsRes] = await Promise.all([
-          supabase.from('departments').select('name').eq('institution_id', profile.institution_id),
-          supabase.from('subjects').select('name').eq('institution_id', profile.institution_id),
-          supabase.from('classes').select('name').eq('institution_id', profile.institution_id)
-        ]);
-        setDepartments(deptRes.data || []);
-        setSubjects(subjRes.data || []);
-        setClasses(clsRes.data || []);
-      }
     } catch (err) {
       console.error(err);
       toast.error('Failed to load timetable entries');
@@ -92,17 +96,7 @@ export default function TimetablePage({ isAdmin = false }) {
       
       const tData = await getAllTeachers();
       setTeachers(tData || []);
-      
-      if (profile?.institution_id) {
-        const [deptRes, subjRes, clsRes] = await Promise.all([
-          supabase.from('departments').select('name').eq('institution_id', profile.institution_id),
-          supabase.from('subjects').select('name').eq('institution_id', profile.institution_id),
-          supabase.from('classes').select('name').eq('institution_id', profile.institution_id)
-        ]);
-        setDepartments(deptRes.data || []);
-        setSubjects(subjRes.data || []);
-        setClasses(clsRes.data || []);
-      }
+      await fetchClasses({ stream, year });
     } catch (err) {
       console.error(err);
       toast.error('Failed to load timetable matrix');
@@ -121,7 +115,7 @@ export default function TimetablePage({ isAdmin = false }) {
     setFormSubject(isFree ? '' : (entry?.subject || profile?.subject || 'Physics'));
     setFormStream(entry?.stream || (isAdmin ? stream : 'Science'));
     setFormYear(entry?.year || (isAdmin ? year : '1st Year'));
-    setFormClass(entry?.class || (isAdmin ? cls : '1st FTB'));
+    setFormClass(normalizeClassName(entry?.class) || entry?.class || (isAdmin ? cls : 'FTB - 1'));
     setFormTeacherId(entry?.teacher_id || (!isAdmin ? user?.id : (teachers[0]?.id || '')));
     
     setActiveModal({ day, period, entry });
@@ -239,28 +233,9 @@ export default function TimetablePage({ isAdmin = false }) {
                 </select>
               </div>
               <div className="form-group" style={{ marginBottom: 0, flex: 1, minWidth: 160 }}>
-                <label className="form-label" style={{ fontWeight: 600, fontSize: '0.82rem' }}>Section / Batch</label>
+                <label className="form-label" style={{ fontWeight: 600, fontSize: '0.82rem' }}>Section / Class</label>
                 <select className="form-input" value={cls} onChange={e => setCls(e.target.value)} style={{ padding: '10px 12px' }}>
-                  {classes.length > 0 ? (
-                    classes.map(c => <option key={c.name} value={c.name}>{c.name}</option>)
-                  ) : (
-                    <>
-                      <option value="1st FTB - 1">1st FTB - 1</option>
-                      <option value="2nd FTB - 1">2nd FTB - 1</option>
-                      <option value="1st FTB - 2">1st FTB - 2</option>
-                      <option value="2nd FTB - 2">2nd FTB - 2</option>
-                      <option value="1st FTB - 3">1st FTB - 3</option>
-                      <option value="2nd FTB - 3">2nd FTB - 3</option>
-                      <option value="1st CS">1st CS</option>
-                      <option value="2nd CS">2nd CS</option>
-                      <option value="1st Class A">1st Class A</option>
-                      <option value="2nd Class A">2nd Class A</option>
-                      <option value="1st Class B">1st Class B</option>
-                      <option value="2nd Class B">2nd Class B</option>
-                      <option value="1st Inspire">1st Inspire</option>
-                      <option value="2nd Inspire">2nd Inspire</option>
-                    </>
-                  )}
+                  <ClassSelectOptions classes={filterClassNames} />
                 </select>
               </div>
             </div>
@@ -450,14 +425,14 @@ export default function TimetablePage({ isAdmin = false }) {
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" style={{ fontWeight: 600 }}>Class / Section</label>
-                  <input 
-                    type="text" 
-                    className="form-input" 
-                    value={formClass} 
-                    placeholder="e.g. 1st FTB, 2nd FTB - 02, 1st Inspire..." 
+                  <select
+                    className="form-input"
+                    value={formClass}
                     onChange={e => setFormClass(e.target.value)}
                     style={{ padding: '10px 12px' }}
-                  />
+                  >
+                    <ClassSelectOptions classes={modalClassNames} />
+                  </select>
                 </div>
 
                 {isAdmin && (

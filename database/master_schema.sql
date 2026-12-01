@@ -235,6 +235,29 @@ CREATE TABLE public.announcements (
 -- ═══════════════════════════════════════════════════
 -- Source: marks_setup.sql + fix_duplicates.sql
 
+-- 6.0 Canonical Classes Lookup & Migration Log
+CREATE TABLE IF NOT EXISTS public.classes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
+    year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
+    name TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (stream, year, name)
+);
+
+CREATE TABLE IF NOT EXISTS public.class_migration_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    source_table TEXT NOT NULL,
+    row_id TEXT,
+    raw_value TEXT NOT NULL,
+    stream TEXT,
+    year TEXT,
+    reason TEXT NOT NULL,
+    logged_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 6a. Students (legacy flat model — the table the app actively uses)
 -- NOTE: schema_updates_v5_foundation.sql defines a DIFFERENT students table
 --       with person_id FK to persons. That is the Spec 02 target, not this.
@@ -244,6 +267,7 @@ CREATE TABLE public.students (
     stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     roll_number INT,
     parent_phone TEXT,
     parent_name TEXT,
@@ -263,6 +287,7 @@ CREATE TABLE public.tests (
     stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     subjects JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -292,6 +317,7 @@ CREATE TABLE public.attendance_sessions (
     stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     date DATE NOT NULL,
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
@@ -367,6 +393,7 @@ CREATE TABLE public.syllabus_modules (
     stream TEXT NOT NULL,
     year TEXT NOT NULL,
     class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     subject TEXT NOT NULL,
     chapter_name TEXT NOT NULL,
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -393,6 +420,7 @@ CREATE TABLE public.timetable (
     stream TEXT NOT NULL,
     year TEXT NOT NULL,
     class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
     day_of_week TEXT NOT NULL,
     period TEXT NOT NULL,
     subject TEXT NOT NULL,
@@ -420,6 +448,8 @@ CREATE TABLE public.teacher_tasks (
 -- SECTION 13: ROW LEVEL SECURITY — Enable on all tables
 -- ═══════════════════════════════════════════════════
 
+ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_migration_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.persons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
@@ -485,7 +515,16 @@ CREATE POLICY "Admins can insert announcements" ON public.announcements
 CREATE POLICY "Admins can delete announcements" ON public.announcements
     FOR DELETE USING (public.is_admin());
 
--- ─── 14d. Students ───
+-- ─── 14d. Students & Classes ───
+CREATE POLICY "Authenticated users can view classes" ON public.classes
+    FOR SELECT USING (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Admins can manage classes" ON public.classes
+    FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Admins can view class_migration_log" ON public.class_migration_log
+    FOR SELECT USING (public.is_admin());
+
 -- Source: marks_setup.sql
 CREATE POLICY "Authenticated users can view students" ON public.students
     FOR SELECT USING (auth.uid() IS NOT NULL);

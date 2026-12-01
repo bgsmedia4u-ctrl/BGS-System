@@ -16,6 +16,8 @@ import {
   updateAdmissionStatus
 } from '../api/studentProfileService';
 import { CLASS_OPTIONS } from '../api/marksService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import { 
   Users, 
   UserCheck,
@@ -131,21 +133,13 @@ export default function StudentManagementPage() {
     }
   }
 
-  // Calculate dynamic class options for registration & shift
-  const currentClassOptions = useMemo(() => {
-    const key = `${regForm.stream}|${regForm.year}`;
-    return CLASS_OPTIONS[key] || ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'];
-  }, [regForm.stream, regForm.year]);
-
-  const shiftTargetClassOptions = useMemo(() => {
-    const key = `${shiftForm.targetStream}|${shiftForm.targetYear}`;
-    return CLASS_OPTIONS[key] || ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'];
-  }, [shiftForm.targetStream, shiftForm.targetYear]);
-
-  const batchShiftTargetClassOptions = useMemo(() => {
-    const key = `${batchShiftForm.targetStream}|${batchShiftForm.targetYear}`;
-    return CLASS_OPTIONS[key] || ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'];
-  }, [batchShiftForm.targetStream, batchShiftForm.targetYear]);
+  // Calculate dynamic class options for registration & shift from classes lookup table
+  const { classNames: regClassOptions } = useClasses(regForm.stream, regForm.year);
+  const { classNames: shiftClassOptions } = useClasses(shiftForm.targetStream, shiftForm.targetYear);
+  const { classNames: batchShiftClassOptions } = useClasses(batchShiftForm.targetStream, batchShiftForm.targetYear);
+  const currentClassOptions = regClassOptions;
+  const shiftTargetClassOptions = shiftClassOptions;
+  const batchShiftTargetClassOptions = batchShiftClassOptions;
 
   // Check roll number uniqueness live for Registration
   useEffect(() => {
@@ -1233,9 +1227,7 @@ export default function StudentManagementPage() {
                   }}
                   style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.9rem' }}
                 >
-                  {currentClassOptions.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <ClassSelectOptions classes={currentClassOptions} />
                 </select>
               </div>
 
@@ -1401,9 +1393,7 @@ export default function StudentManagementPage() {
                   onChange={e => setShiftForm({ ...shiftForm, targetClass: e.target.value })}
                   style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.9rem' }}
                 >
-                  {shiftTargetClassOptions.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <ClassSelectOptions classes={shiftTargetClassOptions} />
                 </select>
               </div>
 
@@ -1539,9 +1529,7 @@ export default function StudentManagementPage() {
                   onChange={e => setBatchShiftForm({ ...batchShiftForm, targetClass: e.target.value })}
                   style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none' }}
                 >
-                  {batchShiftTargetClassOptions.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <ClassSelectOptions classes={batchShiftTargetClassOptions} />
                 </select>
               </div>
 

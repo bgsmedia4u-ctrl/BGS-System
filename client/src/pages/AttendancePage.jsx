@@ -2,7 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
-import { getClassOptions, getStudentsByBatch } from '../api/marksService';
+import { getStudentsByBatch } from '../api/marksService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import { getAttendanceSession, getAttendanceRecords, saveAttendance } from '../api/attendanceService';
 import { 
   Users, 
@@ -454,7 +456,7 @@ export default function AttendancePage() {
 
 // ─── BATCH SELECT VIEW ───
 function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, setDate, onContinue }) {
-  const classOptions = getClassOptions(stream, year);
+  const { classNames: classOptions } = useClasses(stream, year);
   
   useEffect(() => {
     if (classOptions.length > 0 && !classOptions.includes(cls)) {
@@ -519,7 +521,7 @@ function BatchSelectView({ stream, setStream, year, setYear, cls, setCls, date, 
             onChange={e => setCls(e.target.value)}
           >
             <option value="">-- Select Class --</option>
-            {classOptions.map(c => <option key={c} value={c}>{c}</option>)}
+            <ClassSelectOptions classes={classOptions} />
           </select>
         </div>
 

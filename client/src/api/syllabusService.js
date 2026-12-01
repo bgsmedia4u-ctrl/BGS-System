@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { normalizeClassName } from './classService';
 import pu1Syllabus from '../../Syllabus/1styear.json';
 import pu2Syllabus from '../../Syllabus/2ndyear.json';
 
@@ -197,7 +198,7 @@ export async function getTeacherAssignments(userId, profileRole) {
             teacher_name: prof.name || 'Assigned Faculty',
             academic_year: '1st PUC',
             stream: defStream,
-            class_name: '1st FTB',
+            class_name: 'FTB - 1',
             subject: subName,
             created_at: new Date().toISOString()
           });
@@ -207,7 +208,7 @@ export async function getTeacherAssignments(userId, profileRole) {
             teacher_name: prof.name || 'Assigned Faculty',
             academic_year: '2nd PUC',
             stream: defStream,
-            class_name: '2nd FTB - 02',
+            class_name: 'FTB - 2',
             subject: subName,
             created_at: new Date().toISOString()
           });
@@ -259,11 +260,12 @@ export async function assignSubjectToTeacher(assignmentData, adminRole, currentU
     throw new Error('Access Denied: Only Admins can assign subjects to other teachers.');
   }
 
+  const canonicalClass = normalizeClassName(assignmentData.class_name) || assignmentData.class_name || 'FTB - 1';
   const payload = {
     teacher_id: assignmentData.teacher_id,
     academic_year: assignmentData.academic_year || '1st PUC',
     stream: assignmentData.stream || 'Science',
-    class_name: assignmentData.class_name || '1st FTB',
+    class_name: canonicalClass,
     subject: assignmentData.subject
   };
 

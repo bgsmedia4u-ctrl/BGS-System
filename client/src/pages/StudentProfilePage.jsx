@@ -16,6 +16,8 @@ import {
 } from '../api/studentProfileService';
 import { toggleAttendanceRecord } from '../api/attendanceService';
 import { CLASS_OPTIONS } from '../api/marksService';
+import { useClasses } from '../hooks/useClasses';
+import ClassSelectOptions from '../components/ClassSelectOptions';
 import {
   User,
   BookOpen,
@@ -114,10 +116,7 @@ export default function StudentProfilePage() {
     if (id) fetchData();
   }, [id]);
 
-  const targetClassOptions = useMemo(() => {
-    const key = `${shiftForm.targetStream}|${shiftForm.targetYear}`;
-    return CLASS_OPTIONS[key] || ['FTB - 1', 'FTB - 2', 'FTB - 3', 'CS', 'Class A', 'Class B', 'Inspire'];
-  }, [shiftForm.targetStream, shiftForm.targetYear]);
+  const { classNames: targetClassOptions } = useClasses(shiftForm.targetStream, shiftForm.targetYear);
 
   // Open Shift modal with student's current settings
   async function openShiftModal() {
@@ -843,9 +842,7 @@ export default function StudentProfilePage() {
                     onChange={e => setShiftForm({ ...shiftForm, targetClass: e.target.value })}
                     style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', outline: 'none' }}
                   >
-                    {targetClassOptions.map(c => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
+                    <ClassSelectOptions classes={targetClassOptions} />
                   </select>
                 </div>
 

@@ -1,16 +1,18 @@
 import { supabase } from './supabase';
+import { normalizeClassName } from './classService';
 
 /**
  * Calculates analytics for a specific batch (stream, year, class)
  */
 export async function getStudentAnalytics(stream, year, cls) {
+  const canonicalClass = normalizeClassName(cls) || cls;
   // 1. Fetch students for this batch
   const { data: students, error: stdErr } = await supabase
     .from('students')
     .select('id, name, roll_number, parent_phone')
     .eq('stream', stream)
     .eq('year', year)
-    .eq('class', cls);
+    .eq('class', canonicalClass);
 
   if (stdErr) throw stdErr;
   if (!students || students.length === 0) return { overallAttendance: 0, subjectData: [], studentsOfConcern: [] };

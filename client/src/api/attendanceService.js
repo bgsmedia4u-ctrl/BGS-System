@@ -1,12 +1,14 @@
 import { supabase } from './supabase';
+import { normalizeClassName, getClassId } from './classService';
 
 export async function getAttendanceSession(stream, year, cls, date) {
+  const canonicalClass = normalizeClassName(cls) || cls;
   const { data, error } = await supabase
     .from('attendance_sessions')
     .select('*')
     .eq('stream', stream)
     .eq('year', year)
-    .eq('class', cls)
+    .eq('class', canonicalClass)
     .eq('date', date)
     .maybeSingle();
 
@@ -55,15 +57,20 @@ export async function deleteAttendanceSession(sessionId) {
 }
 
 export async function saveAttendance(stream, year, cls, date, records, userId) {
+  const canonicalClass = normalizeClassName(cls) || cls;
   // 1. Get or create session
-  let session = await getAttendanceSession(stream, year, cls, date);
+  let session = await getAttendanceSession(stream, year, canonicalClass, date);
   
   if (!session) {
+    const classId = await getClassId(stream, year, canonicalClass);
+    const insertPayload = {
+      stream, year, class: canonicalClass, date, created_by: userId
+    };
+    if (classId) insertPayload.class_id = classId;
+
     const { data: newSession, error: sessionErr } = await supabase
       .from('attendance_sessions')
-      .insert({
-        stream, year, class: cls, date, created_by: userId
-      })
+      .insert(insertPayload)
       .select()
       .single();
       

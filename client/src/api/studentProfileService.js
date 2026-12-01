@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { getClassVariants } from './marksService';
+import { normalizeClassName, getClassId } from './classService';
 
 // ─── Query Individual Student ───
 export async function getStudentById(studentId) {
@@ -103,13 +103,13 @@ export async function getStudentTestReport(studentId, stream, year, cls) {
   // 1. Fetch all tests conducted for this student's batch
   let batchTests = [];
   try {
-    const variants = getClassVariants ? getClassVariants(cls) : [cls];
+    const canonicalClass = normalizeClassName(cls) || cls;
     const { data, error } = await supabase
       .from('tests')
       .select('*')
       .eq('stream', stream)
       .eq('year', year)
-      .in('class', variants.length > 0 ? variants : [cls])
+      .eq('class', canonicalClass)
       .order('created_at', { ascending: false });
     if (!error && data) {
       batchTests = data;
@@ -367,13 +367,13 @@ export async function checkRollNumberAvailable(stream, year, cls, rollNumber, ex
   if (isNaN(rollInt) || rollInt <= 0) return false;
 
   try {
-    const variants = getClassVariants ? getClassVariants(cls) : [cls];
+    const canonicalClass = normalizeClassName(cls) || cls;
     let query = supabase
       .from('students')
       .select('id, name, roll_number')
       .eq('stream', stream)
       .eq('year', year)
-      .in('class', variants.length > 0 ? variants : [cls]);
+      .eq('class', canonicalClass);
 
     if (excludeStudentId) {
       query = query.neq('id', excludeStudentId);
@@ -394,13 +394,13 @@ export async function checkRollNumberAvailable(stream, year, cls, rollNumber, ex
 
 export async function getNextAvailableRollNumber(stream, year, cls) {
   try {
-    const variants = getClassVariants ? getClassVariants(cls) : [cls];
+    const canonicalClass = normalizeClassName(cls) || cls;
     const { data, error } = await supabase
       .from('students')
       .select('roll_number')
       .eq('stream', stream)
       .eq('year', year)
-      .in('class', variants.length > 0 ? variants : [cls]);
+      .eq('class', canonicalClass);
 
     if (error || !data || data.length === 0) return 1;
 
@@ -423,17 +423,20 @@ export async function registerStudent(studentData) {
     throw new Error('Please specify a valid positive roll number.');
   }
 
+  const canonicalClass = normalizeClassName(studentData.class) || studentData.class;
+  const classId = await getClassId(studentData.stream, studentData.year, canonicalClass);
+
   // Validate uniqueness in the specified batch
   const isAvailable = await checkRollNumberAvailable(
     studentData.stream,
     studentData.year,
-    studentData.class,
+    canonicalClass,
     rollInt
   );
 
   if (!isAvailable) {
     throw new Error(
-      `Roll No ${rollInt} is already occupied in ${studentData.stream} (${studentData.year}) - ${studentData.class}. Each student must have a unique roll number in their class.`
+      `Roll No ${rollInt} is already occupied in ${studentData.stream} (${studentData.year}) - ${canonicalClass}. Each student must have a unique roll number in their class.`
     );
   }
 
@@ -441,7 +444,8 @@ export async function registerStudent(studentData) {
     name: studentData.name.trim(),
     stream: studentData.stream,
     year: studentData.year,
-    class: studentData.class,
+    class: canonicalClass,
+    ...(classId ? { class_id: classId } : {}),
     roll_number: rollInt,
     parent_phone: studentData.parent_phone?.trim() || null,
     status: studentData.status || 'Active',
@@ -561,29 +565,32 @@ export async function updateStudent(studentId, studentData) {
 // Moves a student to a new Stream / Year / Class / Shift while preserving
 // all their associated academic marks, attendance records, and personal profile data!
 export async function shiftStudent(studentId, { targetStream, targetYear, targetClass, targetShift, targetRollNumber = null }) {
+  const canonicalTargetClass = normalizeClassName(targetClass) || targetClass;
+  const classId = await getClassId(targetStream, targetYear, canonicalTargetClass);
   let finalRollNumber = targetRollNumber ? parseInt(targetRollNumber, 10) : null;
 
   // If no roll number specified or invalid, or if roll number is already occupied in target batch:
   if (!finalRollNumber || isNaN(finalRollNumber) || finalRollNumber <= 0) {
-    finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, targetClass);
+    finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass);
   } else {
     const isAvail = await checkRollNumberAvailable(
       targetStream,
       targetYear,
-      targetClass,
+      canonicalTargetClass,
       finalRollNumber,
       studentId
     );
     if (!isAvail) {
       // Auto-assign next free roll number
-      finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, targetClass);
+      finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass);
     }
   }
 
   const shiftPayload = {
     stream: targetStream,
     year: targetYear,
-    class: targetClass,
+    class: canonicalTargetClass,
+    ...(classId ? { class_id: classId } : {}),
     roll_number: finalRollNumber,
     updated_at: new Date().toISOString()
   };

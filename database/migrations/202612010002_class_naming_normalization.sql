@@ -121,8 +121,8 @@ BEGIN
     END IF;
 
     cleaned := lower(btrim(raw_name));
-    -- Strip redundant year prefixes if embedded (e.g. "1st FTB - 1", "2nd CS")
-    cleaned := regexp_replace(cleaned, '^(1st|2nd|i|ii)\s*(year|puc)?\s*[-:]?\s*', '', 'i');
+    -- Strip redundant year prefixes if embedded (e.g. "1st FTB - 1", "2nd CS", "I PUC Class A")
+    cleaned := regexp_replace(cleaned, '^((1st|2nd)\s*(year|puc)?\s*[-:]?\s*|(i|ii)(\s*(year|puc))?(\s+|[-:]\s*))', '', 'i');
     cleaned := btrim(cleaned);
 
     -- FTB variants: "FTB", "FTB - 1", "FTB-01", "ftb01", "ftb_01"

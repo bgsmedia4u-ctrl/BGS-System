@@ -24,8 +24,10 @@ export function normalizeClassName(rawName) {
   let cleaned = rawName.trim().toLowerCase();
   if (!cleaned) return null;
 
-  // Strip embedded year prefixes like "1st FTB - 1", "2nd CS", "I PUC Class A"
-  cleaned = cleaned.replace(/^(1st|2nd|i|ii)\s*(year|puc)?\s*[-:]?\s*/i, '').trim();
+  // Strip embedded year prefixes like "1st FTB - 1", "2nd CS", "I PUC Class A", "II Year FTB-2"
+  cleaned = cleaned
+    .replace(/^(?:(?:1st|2nd)(?:\s*(?:year|puc))?|(?:ii?)\s*(?:year|puc)|ii?\b)\s*[-:]?\s*/i, '')
+    .trim();
 
   if (/^ftb\s*[-_]?\s*0?1$/i.test(cleaned) || cleaned === 'ftb') return 'FTB - 1';
   if (/^ftb\s*[-_]?\s*0?2$/i.test(cleaned)) return 'FTB - 2';

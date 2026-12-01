@@ -4,6 +4,7 @@ import { getAllTeachers, getTeachersWithReports } from '../data/profileService';
 import { triggerAbsentStudentSms, notifyMeetingAttendees } from '../data/notifications';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import Layout from '../components/Layout';
 import { pdfService } from '../api/pdfService';
 import toast from 'react-hot-toast';
 import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEdit, XCircle, TrendingUp, Phone, Calendar, BookOpen, BookOpenCheck, AlertTriangle, Trash2, Download, Send, Loader, Video, Plus, X, ClipboardCheck, PenLine, MessageSquare, CheckSquare, Target, UserCheck } from 'lucide-react';
@@ -524,37 +525,9 @@ export default function AdminPortalPage() {
     (p.email || '').toLowerCase().includes(profileSearch.toLowerCase())
   );
 
-  const initials = profile?.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'A';
-  const avatarImg = user?.user_metadata?.avatar_url;
-
   return (
-    <div style={s.page}>
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-      {/* ── NAVBAR ── */}
-      <nav style={s.navbar}>
-        <div style={s.brand}>
-          <div style={{ ...s.brandIcon, background: '#fff', padding: 3, overflow: 'hidden' }}><img src="/Logo-removebg-preview.png" alt="BGS Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
-          <div>
-            <div style={s.brandText}>BGS PU College Sidlaghatta</div>
-            <div style={{ ...s.brandSub, display: 'none' }} className="admin-nav-sub">Admin Portal · Management Access</div>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ textAlign: 'right' }} className="admin-nav-name">
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-main)' }}>{profile?.name || 'Admin'}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Administrator</div>
-          </div>
-          {avatarImg
-            ? <img src={avatarImg} alt={profile?.name || 'Admin avatar'} style={{ width: 36, height: 36, borderRadius: '50%', border: '2px solid var(--border-color)', flexShrink: 0 }} referrerPolicy="no-referrer" />
-            : <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--maroon-900)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, flexShrink: 0 }}>{initials}</div>
-          }
-          <button style={s.logoutBtn} onClick={handleLogout}>Sign Out</button>
-        </div>
-      </nav>
-
-      {/* ── BODY ── */}
-      <div style={{ ...s.body, padding: 'clamp(16px, 3vw, 28px)' }}>
+    <Layout>
+      <div className="page-body fade-in" style={{ maxWidth: 1280, margin: '0 auto' }}>
         <div style={{ marginBottom: 26, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <h1 style={s.pageTitle}>Teacher Monitoring Center</h1>
@@ -1016,7 +989,6 @@ export default function AdminPortalPage() {
             )}
           </>
         )}
-      </div>
 
       {showMeetingModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
@@ -1280,16 +1252,8 @@ export default function AdminPortalPage() {
         )}
 
       <NotifyTeacherModal isOpen={showNotifyModal} onClose={() => setShowNotifyModal(false)} />
-
-      <style>{`
-        * { box-sizing: border-box; }
-        input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.5; }
-        @media (max-width: 640px) {
-          nav { padding: 0 16px !important; }
-          div[style*="padding: 32px 28px"] { padding: 20px 16px !important; }
-        }
-      `}</style>
-    </div>
+      </div>
+    </Layout>
   );
 }
 

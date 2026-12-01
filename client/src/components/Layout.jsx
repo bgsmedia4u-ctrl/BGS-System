@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../api/supabase';
 import { getReportByDate } from '../api/reportService';
 import { isSaturdayDate } from '../utils/reportAggregation';
 import { formatDateISO } from '../utils/week';
+import { formatRoleLabel } from '../utils/roleUtils';
 import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
@@ -41,6 +42,8 @@ export default function Layout({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const bellButtonRef = useRef(null);
+  const notifContainerRef = useRef(null);
   // ponytail: native offline state + force teacher profile completion in 1 file (YAGNI on complex onboarding wizards or network frameworks)
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' && !navigator.onLine);
   const [saturdayReportMissing, setSaturdayReportMissing] = useState(false);
@@ -87,6 +90,48 @@ export default function Layout({ children }) {
     return () => { active = false; };
   }, [user?.id, profile?.role, isSaturday, todayIso, location.pathname]);
 
+  function getReadNotifIds() {
+    try {
+      const raw = localStorage.getItem(`bgs_read_notifs_${user?.id || 'anon'}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveReadNotifIds(idsSet) {
+    try {
+      localStorage.setItem(`bgs_read_notifs_${user?.id || 'anon'}`, JSON.stringify(Array.from(idsSet)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  useEffect(() => {
+    if (!showNotifMenu) return undefined;
+
+    function handleOutsideClick(event) {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(event.target)) {
+        setShowNotifMenu(false);
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setShowNotifMenu(false);
+        bellButtonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showNotifMenu]);
+
   async function fetchNotifications() {
     try {
       const { data: ann } = await supabase
@@ -95,32 +140,36 @@ export default function Layout({ children }) {
         .order('created_at', { ascending: false })
         .limit(6);
 
-      if (ann && ann.length > 0) {
-        const mapped = ann.map(a => ({
-          id: a.id,
-          title: a.title || 'New Institutional Announcement',
-          message: a.body || 'Please review updated academic schedules.',
-          time: a.created_at ? new Date(a.created_at).toLocaleDateString() : 'Today',
-          read: false,
-          type: 'announcement'
-        }));
-        setNotifications(mapped);
-        setUnreadCount(mapped.length);
-      } else {
-        // Fallback production alerts if database table is empty or newly initialized
-        setNotifications([
-          { id: '1', title: 'College Prayer Schedule', message: 'Prayer period (9:30 – 9:45 AM) is established across all timetables.', time: 'Today', read: false, type: 'schedule' },
-          { id: '2', title: 'Academic Marks Protection', message: 'System Update: Mark entry is now strictly locked to authorized teaching faculty.', time: 'Yesterday', read: false, type: 'security' },
-          { id: '3', title: 'Free Period Detection Live', message: 'Automated free faculty discovery tool is now active on dashboard.', time: '2 days ago', read: false, type: 'feature' }
-        ]);
-        setUnreadCount(3);
-      }
+      const readIds = getReadNotifIds();
+      const baseList = (ann && ann.length > 0)
+        ? ann.map(a => ({
+            id: String(a.id),
+            title: a.title || 'New Institutional Announcement',
+            message: a.body || 'Please review updated academic schedules.',
+            time: a.created_at ? new Date(a.created_at).toLocaleDateString() : 'Today',
+            type: 'announcement'
+          }))
+        : [
+            { id: 'default-1', title: 'College Prayer Schedule', message: 'Prayer period (9:30 – 9:45 AM) is established across all timetables.', time: 'Today', type: 'schedule' },
+            { id: 'default-2', title: 'Academic Marks Protection', message: 'System Update: Mark entry is now strictly locked to authorized teaching faculty.', time: 'Yesterday', type: 'security' },
+            { id: 'default-3', title: 'Free Period Detection Live', message: 'Automated free faculty discovery tool is now active on dashboard.', time: '2 days ago', type: 'feature' }
+          ];
+
+      const hydrated = baseList.map(n => ({
+        ...n,
+        read: readIds.has(String(n.id))
+      }));
+      setNotifications(hydrated);
+      setUnreadCount(hydrated.filter(n => !n.read).length);
     } catch (e) {
       console.error(e);
     }
   }
 
   function markAllRead() {
+    const readIds = getReadNotifIds();
+    notifications.forEach(n => readIds.add(String(n.id)));
+    saveReadNotifIds(readIds);
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
     setUnreadCount(0);
   }
@@ -131,7 +180,7 @@ export default function Layout({ children }) {
   }
 
   const name = profile?.name || user?.user_metadata?.full_name || 'Admin User';
-  const roleDisplay = profile?.role === 'admin' ? 'Administrator' : 'Teacher';
+  const roleDisplay = formatRoleLabel(profile?.role);
   const avatarUrl = user?.user_metadata?.avatar_url || null;
 
   if (isOffline && !location.pathname.startsWith('/attendance')) {
@@ -181,14 +230,17 @@ export default function Layout({ children }) {
           {profile?.role === 'admin' ? (
             <>
               <div className="sidebar-menu-label">Admin Menu</div>
-              <NavLink to="/dashboard" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <LayoutDashboard size={20} /> Dashboard
+              <NavLink to="/admin" end className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <LayoutDashboard size={20} /> Admin Portal
               </NavLink>
               <NavLink to="/students" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <Users size={20} /> Students
               </NavLink>
               <NavLink to="/attendance" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <UserCheck size={20} /> Attendance
+                <UserCheck size={20} /> Class Attendance
+              </NavLink>
+              <NavLink to="/admin/attendance" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <Clock size={20} /> Biometric Logs
               </NavLink>
               <NavLink to="/academic" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <BookOpen size={20} /> Academic
@@ -208,10 +260,8 @@ export default function Layout({ children }) {
               <NavLink to="/marks" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
                 <ClipboardList size={20} /> Test Marks
               </NavLink>
-
-              <div className="sidebar-menu-label" style={{ marginTop: 18 }}>Others</div>
-              <NavLink to="/admin" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
-                <LayoutDashboard size={20} /> Admin Portal
+              <NavLink to="/admin/export" className={({ isActive }) => `sidebar-item ${isActive ? 'active' : ''}`}>
+                <FileText size={20} /> Export Reports
               </NavLink>
             </>
           ) : (
@@ -281,12 +331,17 @@ export default function Layout({ children }) {
           </div>
           <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: 24, position: 'relative', marginLeft: 'auto' }}>
             {/* Notification Bell */}
-            <div style={{ position: 'relative' }}>
+            <div ref={notifContainerRef} style={{ position: 'relative' }}>
               <button 
+                ref={bellButtonRef}
+                type="button"
                 onClick={() => setShowNotifMenu(!showNotifMenu)} 
                 className="btn btn-ghost" 
                 style={{ padding: 8, borderRadius: '50%', background: showNotifMenu ? 'var(--bg-surface-hover)' : 'transparent', position: 'relative', border: 'none', cursor: 'pointer' }}
                 title="View Notifications & Announcements"
+                aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                aria-expanded={showNotifMenu}
+                aria-controls="institutional-notifications-menu"
               >
                 <Bell size={22} className="header-icon" />
                 {unreadCount > 0 && (
@@ -296,7 +351,7 @@ export default function Layout({ children }) {
 
               {/* Notifications Dropdown */}
               {showNotifMenu && (
-                <div className="notification-dropdown">
+                <div id="institutional-notifications-menu" role="region" aria-label="Institutional Notifications" className="notification-dropdown">
                   <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-surface-hover)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontWeight: 700, color: 'var(--maroon-900)', display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Bell size={16} /> Institutional Notifications

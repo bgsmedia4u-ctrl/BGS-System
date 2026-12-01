@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
 import toast from 'react-hot-toast';
-import { 
-  getAllStudents, 
-  registerStudent, 
-  shiftStudent, 
-  batchShiftStudents, 
-  removeStudent, 
-  batchRemoveStudents, 
-  getNextAvailableRollNumber, 
+import {
+  getAllStudents,
+  registerStudent,
+  shiftStudent,
+  batchShiftStudents,
+  removeStudent,
+  batchRemoveStudents,
+  getNextAvailableRollNumber,
   checkRollNumberAvailable,
   getAdmissions,
   updateAdmissionStatus
@@ -24,25 +24,25 @@ import {
 } from '../api/academicYearService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
-import { 
-  Users, 
+import {
+  Users,
   UserCheck,
-  UserPlus, 
-  Trash2, 
-  ArrowRightLeft, 
-  Search, 
-  Filter, 
-  CheckCircle2, 
-  AlertTriangle, 
-  X, 
-  Phone, 
-  Mail, 
-  BookOpen, 
-  Clock, 
-  CheckSquare, 
-  Square, 
-  RefreshCw, 
-  FileText, 
+  UserPlus,
+  Trash2,
+  ArrowRightLeft,
+  Search,
+  Filter,
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  Phone,
+  Mail,
+  BookOpen,
+  Clock,
+  CheckSquare,
+  Square,
+  RefreshCw,
+  FileText,
   GraduationCap,
   Eye,
   Check,
@@ -276,7 +276,7 @@ export default function StudentManagementPage() {
 
     const timer = setTimeout(async () => {
       // Check in-memory list first for instant responsiveness
-      const localConflict = students.find(s => 
+      const localConflict = students.find(s =>
         s.stream === regForm.stream &&
         s.year === regForm.year &&
         s.class === regForm.class &&
@@ -328,7 +328,7 @@ export default function StudentManagementPage() {
     setShiftRollCheck(prev => ({ ...prev, checking: true }));
 
     const timer = setTimeout(async () => {
-      const localConflict = students.find(s => 
+      const localConflict = students.find(s =>
         s.id !== targetStudent.id &&
         s.stream === shiftForm.targetStream &&
         s.year === shiftForm.targetYear &&
@@ -673,7 +673,7 @@ export default function StudentManagementPage() {
             </h1>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0 }}>
-            {isAdmin 
+            {isAdmin
               ? 'Register new students, assign batches & sections, manage unique roll numbers, and oversee student profiles with full data continuity.'
               : 'Browse students across classes, view individual academic reports, test marks, tests conducted vs attended, and college attendance records.'}
           </p>
@@ -875,6 +875,7 @@ export default function StudentManagementPage() {
 
               {/* Class Filter */}
               <select
+                aria-label="Filter by Class"
                 value={filterClass}
                 onChange={e => setFilterClass(e.target.value)}
                 style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: '#FAFAFA', fontSize: '0.85rem', fontWeight: 500, outline: 'none', cursor: 'pointer' }}
@@ -885,13 +886,27 @@ export default function StudentManagementPage() {
                 ))}
               </select>
 
+              {/* Status Filter */}
+              <select
+                aria-label="Filter by Status"
+                value={filterStatus}
+                onChange={e => setFilterStatus(e.target.value)}
+                style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: '#FAFAFA', fontSize: '0.85rem', fontWeight: 500, outline: 'none', cursor: 'pointer' }}
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="Active">Active</option>
+                <option value="Alumni">Alumni</option>
+              </select>
+
               {/* Reset Filters */}
-              {(filterStream !== 'ALL' || filterYear !== 'ALL' || filterClass !== 'ALL' || searchTerm) && (
+              {(filterStream !== 'ALL' || filterYear !== 'ALL' || filterClass !== 'ALL' || filterStatus !== 'ALL' || searchTerm) && (
                 <button
+                  type="button"
                   onClick={() => {
                     setFilterStream('ALL');
                     setFilterYear('ALL');
                     setFilterClass('ALL');
+                    setFilterStatus('ALL');
                     setSearchTerm('');
                   }}
                   style={{ background: 'none', border: 'none', color: 'var(--maroon-900)', fontSize: '0.82rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', padding: '6px 8px' }}
@@ -1009,7 +1024,7 @@ export default function StudentManagementPage() {
                                 {stu.name?.charAt(0) || 'S'}
                               </div>
                               <div>
-                                <div 
+                                <div
                                   onClick={() => navigate(`/student/${stu.id}`)}
                                   style={{ fontWeight: 600, color: 'var(--maroon-900)', cursor: 'pointer', textDecoration: 'none' }}
                                   className="hover-underline"
@@ -1163,13 +1178,13 @@ export default function StudentManagementPage() {
                     <td style={{ padding: '16px' }}>{app.parent_name || 'N/A'}</td>
                     <td style={{ padding: '16px' }}>{app.contact_phone || app.phone || 'N/A'}</td>
                     <td style={{ padding: '16px' }}>
-                      <span style={{ 
-                        background: app.status === 'Approved' ? '#D1FAE5' : '#FEF3C7', 
-                        color: app.status === 'Approved' ? '#065F46' : '#92400E', 
-                        padding: '4px 10px', 
-                        borderRadius: 12, 
-                        fontSize: '0.8rem', 
-                        fontWeight: 600 
+                      <span style={{
+                        background: app.status === 'Approved' ? '#D1FAE5' : '#FEF3C7',
+                        color: app.status === 'Approved' ? '#065F46' : '#92400E',
+                        padding: '4px 10px',
+                        borderRadius: 12,
+                        fontSize: '0.8rem',
+                        fontWeight: 600
                       }}>
                         {app.status || 'New Application'}
                       </span>

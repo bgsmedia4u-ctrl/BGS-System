@@ -3,7 +3,7 @@ import { UploadCloud, CheckCircle, AlertTriangle, FileSpreadsheet, Trash2, Clock
 import { getAllTeachers } from '../data/profileService';
 import { logBiometricUpload, upsertBiometricRecords } from '../api/biometricService';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 /* ── Shared style helpers (matching AdminPortalPage) ── */
@@ -465,11 +465,16 @@ export default function OfficeDashboardPage() {
             <img src="/Logo-removebg-preview.png" alt="BGS Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
           <div>
-            <div style={s.brandText}>BGS Office Portal</div>
-            <div style={s.brandSub}>Biometric Attendance Upload</div>
+            <div style={s.brandText}>BGS PU College Sidlaghatta</div>
+            <div style={s.brandSub}>Office Portal · Biometric Attendance Upload</div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {profile?.role === 'admin' && (
+            <Link to="/admin" style={{ ...s.logoutBtn, textDecoration: 'none' }}>
+              ← Back to Admin Portal
+            </Link>
+          )}
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-main)' }}>{profile?.name || 'Office'}</div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Office Staff</div>

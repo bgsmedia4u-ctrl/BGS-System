@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import Layout from '../components/Layout';
 import { 
-  Users, UserCheck, Clock, UserX, Calendar, Filter, 
-  ChevronDown, Search, Download
+  Users, UserCheck, Clock, UserX, Search, ArrowLeft
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -127,17 +128,29 @@ export default function AdminAttendanceDashboard() {
 
   if (loading) {
     return (
-      <div className="loading-spinner" style={{ minHeight: '60vh' }}>
-        <div className="spinner" aria-label="Loading biometric attendance" />
-      </div>
+      <Layout>
+        <div className="loading-spinner" style={{ minHeight: '60vh' }}>
+          <div className="spinner" aria-label="Loading biometric attendance" />
+        </div>
+      </Layout>
     );
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-[var(--text-primary)]">Staff Biometric Attendance</h1>
-        <p className="text-[var(--text-secondary)] mt-1">Source: Biometric (staff check-in logs). Student attendance uses teacher roster as source of truth.</p>
+    <Layout>
+    <div className="p-2 md:p-4 max-w-7xl mx-auto space-y-6">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>
+            <Link to="/admin" style={{ color: 'var(--maroon-900)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <ArrowLeft size={14} /> Admin Portal
+            </Link>
+            <span>/</span>
+            <span>Staff Biometric Attendance</span>
+          </div>
+          <h1 className="text-3xl font-bold text-[var(--text-main)]">Staff Biometric Attendance</h1>
+          <p className="text-[var(--text-muted)] mt-1">Source: Biometric (staff check-in logs). Student attendance uses teacher roster as source of truth.</p>
+        </div>
       </div>
 
       {/* Metrics Cards */}
@@ -299,6 +312,7 @@ export default function AdminAttendanceDashboard() {
         </div>
       </div>
     </div>
+    </Layout>
   );
 }
 

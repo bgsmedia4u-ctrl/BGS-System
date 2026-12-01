@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { getCurrentAcademicYearId } from './academicYearService';
 
 export async function getRecentReports(userId, limit = 10) {
   try {
@@ -47,9 +48,11 @@ export async function saveReport(payload, reportId = null) {
     if (error) throw error;
     return data;
   } else {
+    const effectiveAyId = payload.academic_year_id || (await getCurrentAcademicYearId());
+    const insertPayload = effectiveAyId ? { ...payload, academic_year_id: effectiveAyId } : payload;
     const { data, error } = await supabase
       .from('weekly_reports')
-      .insert(payload)
+      .insert(insertPayload)
       .select('id')
       .single();
     if (error) throw error;

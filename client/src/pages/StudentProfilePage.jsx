@@ -9,11 +9,13 @@ import {
   getStudentAttendance,
   getStudentCompliances,
   getStudentTestReport,
+  getStudentEnrollmentForYear,
   shiftStudent,
   removeStudent,
   getNextAvailableRollNumber,
   checkRollNumberAvailable
 } from '../api/studentProfileService';
+import { fetchAcademicYears } from '../api/academicYearService';
 import { toggleAttendanceRecord } from '../api/attendanceService';
 import { CLASS_OPTIONS } from '../api/marksService';
 import { useClasses } from '../hooks/useClasses';
@@ -61,6 +63,9 @@ export default function StudentProfilePage() {
     testReports: []
   });
   const [loading, setLoading] = useState(true);
+  const [academicYears, setAcademicYears] = useState([]);
+  const [selectedAcademicYearId, setSelectedAcademicYearId] = useState(null);
+  const [yearEnrollment, setYearEnrollment] = useState(null);
 
   // Shift Modal State
   const [isShiftOpen, setIsShiftOpen] = useState(false);
@@ -79,42 +84,88 @@ export default function StudentProfilePage() {
   const [removeSubmitting, setRemoveSubmitting] = useState(false);
 
   useEffect(() => {
-    async function fetchData() {
+    let active = true;
+    async function loadBaseProfile() {
+      setLoading(true);
       try {
-        const studentData = await getStudentById(id);
+        const [studentData, years] = await Promise.all([
+          getStudentById(id),
+          fetchAcademicYears()
+        ]);
+        if (!active) return;
         setStudent(studentData);
+        setAcademicYears(years || []);
 
-        if (studentData) {
-          const [marksRes, attRes, compRes, reportRes] = await Promise.allSettled([
-            getStudentMarks(id),
-            getStudentAttendance(id),
-            getStudentCompliances(id),
-            getStudentTestReport(id, studentData.stream, studentData.year, studentData.class)
-          ]);
+        const currentYear = (years || []).find(y => y.is_current) || (years || [])[0];
+        setSelectedAcademicYearId(currentYear ? currentYear.id : 'ALL');
 
-          setMarks(marksRes.status === 'fulfilled' && Array.isArray(marksRes.value) ? marksRes.value : []);
-          setAttendance(attRes.status === 'fulfilled' && Array.isArray(attRes.value) ? attRes.value : []);
-          setCompliances(compRes.status === 'fulfilled' && Array.isArray(compRes.value) ? compRes.value : []);
-          setTestReport(reportRes.status === 'fulfilled' && reportRes.value ? reportRes.value : {
-            testsConducted: 0,
-            testsAttended: 0,
-            testsAbsent: 0,
-            averageScore: 0,
-            testReports: []
-          });
-        } else {
+        if (!studentData) {
           toast.error('Student profile not found.');
+          setLoading(false);
         }
       } catch (err) {
+        if (!active) return;
         console.error('Error fetching student profile:', err);
         toast.error('Failed to load student profile details.');
-      } finally {
         setLoading(false);
       }
     }
 
-    if (id) fetchData();
+    if (id) loadBaseProfile();
+    return () => { active = false; };
   }, [id]);
+
+  useEffect(() => {
+    if (!student || selectedAcademicYearId === null) return;
+    let active = true;
+
+    async function loadAcademicYearRecords() {
+      setLoading(true);
+      const yrFilter = selectedAcademicYearId === 'ALL' ? null : selectedAcademicYearId;
+      try {
+        const enrollment = yrFilter ? await getStudentEnrollmentForYear(id, yrFilter) : null;
+        if (!active) return;
+        setYearEnrollment(enrollment);
+
+        const effStream = enrollment?.stream || student.stream;
+        const effYear = enrollment?.year || student.year;
+        const effClass = enrollment?.class || student.class;
+
+        const [marksRes, attRes, compRes, reportRes] = await Promise.allSettled([
+          getStudentMarks(id),
+          getStudentAttendance(id, yrFilter),
+          getStudentCompliances(id, yrFilter),
+          getStudentTestReport(id, effStream, effYear, effClass, yrFilter)
+        ]);
+        if (!active) return;
+
+        const rawMarks = marksRes.status === 'fulfilled' && Array.isArray(marksRes.value) ? marksRes.value : [];
+        const filteredMarks = yrFilter
+          ? rawMarks.filter(m => !m.tests?.academic_year_id || m.tests.academic_year_id === yrFilter)
+          : rawMarks;
+
+        setMarks(filteredMarks);
+        setAttendance(attRes.status === 'fulfilled' && Array.isArray(attRes.value) ? attRes.value : []);
+        setCompliances(compRes.status === 'fulfilled' && Array.isArray(compRes.value) ? compRes.value : []);
+        setTestReport(reportRes.status === 'fulfilled' && reportRes.value ? reportRes.value : {
+          testsConducted: 0,
+          testsAttended: 0,
+          testsAbsent: 0,
+          averageScore: 0,
+          testReports: []
+        });
+      } catch (err) {
+        if (!active) return;
+        console.error('Error loading academic year records:', err);
+        toast.error('Failed to load academic year records.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadAcademicYearRecords();
+    return () => { active = false; };
+  }, [id, student, selectedAcademicYearId]);
 
   const { classNames: targetClassOptions } = useClasses(shiftForm.targetStream, shiftForm.targetYear);
 
@@ -289,7 +340,7 @@ export default function StudentProfilePage() {
         </div>
 
         {/* Navigation & Header Actions */}
-        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
           <button
             onClick={() => navigate('/students')}
             style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 500 }}
@@ -297,24 +348,45 @@ export default function StudentProfilePage() {
             <ArrowLeft size={16} /> Back to Student Directory
           </button>
 
-          <button
-            onClick={() => window.print()}
-            style={{
-              background: '#fff',
-              border: '1px solid var(--border-color)',
-              color: 'var(--text-main)',
-              padding: '8px 16px',
-              borderRadius: 8,
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              cursor: 'pointer'
-            }}
-          >
-            <Printer size={15} /> Print Student Report
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {academicYears.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: '1px solid var(--border-color)', padding: '5px 10px', borderRadius: 8 }}>
+                <Calendar size={14} style={{ color: 'var(--maroon-900)' }} />
+                <select
+                  aria-label="Academic Year"
+                  value={selectedAcademicYearId || 'ALL'}
+                  onChange={e => setSelectedAcademicYearId(e.target.value)}
+                  style={{ border: 'none', outline: 'none', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)', background: 'transparent', cursor: 'pointer' }}
+                >
+                  {academicYears.map(ay => (
+                    <option key={ay.id} value={ay.id}>
+                      {ay.name}{ay.is_current ? ' (Current)' : ''}
+                    </option>
+                  ))}
+                  <option value="ALL">All Academic Years</option>
+                </select>
+              </div>
+            )}
+
+            <button
+              onClick={() => window.print()}
+              style={{
+                background: '#fff',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-main)',
+                padding: '8px 16px',
+                borderRadius: 8,
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer'
+              }}
+            >
+              <Printer size={15} /> Print Student Report
+            </button>
+          </div>
         </div>
 
         {/* Header Profile Card */}
@@ -324,26 +396,40 @@ export default function StudentProfilePage() {
               {student.name ? student.name.charAt(0) : 'S'}
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: '1.7rem', fontWeight: 700, color: 'var(--maroon-900)', margin: '0 0 4px 0' }}>{student.name}</h1>
                 <span style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  background: '#ECFDF5',
-                  color: '#065F46',
+                  background: (yearEnrollment?.status || student.status) === 'Alumni' ? '#EFF6FF' : '#ECFDF5',
+                  color: (yearEnrollment?.status || student.status) === 'Alumni' ? '#1D4ED8' : '#065F46',
                   padding: '3px 10px',
                   borderRadius: 12,
                   fontSize: '0.78rem',
                   fontWeight: 700
                 }}>
-                  {student.status || 'Active'}
+                  {yearEnrollment?.status || student.status || 'Active'}
                 </span>
+                {selectedAcademicYearId && selectedAcademicYearId !== 'ALL' && (
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    background: '#F5F5F4',
+                    color: '#57534E',
+                    padding: '3px 10px',
+                    borderRadius: 12,
+                    fontSize: '0.75rem',
+                    fontWeight: 600
+                  }}>
+                    AY {academicYears.find(y => y.id === selectedAcademicYearId)?.name || ''}
+                  </span>
+                )}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 4 }}>
-                <span><strong style={{ color: 'var(--text-main)' }}>Roll No:</strong> #{student.roll_number || 'N/A'}</span>
-                <span><strong style={{ color: 'var(--text-main)' }}>Class:</strong> {student.class}</span>
-                <span><strong style={{ color: 'var(--text-main)' }}>Stream:</strong> {student.stream}</span>
-                <span><strong style={{ color: 'var(--text-main)' }}>Year:</strong> {student.year}</span>
+                <span><strong style={{ color: 'var(--text-main)' }}>Roll No:</strong> #{yearEnrollment?.roll_number || student.roll_number || 'N/A'}</span>
+                <span><strong style={{ color: 'var(--text-main)' }}>Class:</strong> {yearEnrollment?.class || student.class}</span>
+                <span><strong style={{ color: 'var(--text-main)' }}>Stream:</strong> {yearEnrollment?.stream || student.stream}</span>
+                <span><strong style={{ color: 'var(--text-main)' }}>Year:</strong> {yearEnrollment?.year || student.year}</span>
                 {student.parent_phone && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Phone size={13} /> {student.parent_phone}

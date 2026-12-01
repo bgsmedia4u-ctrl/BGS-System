@@ -1,16 +1,23 @@
 import { supabase } from './supabase';
 import { normalizeClassName, getClassId } from './classService';
+import { getCurrentAcademicYearId } from './academicYearService';
 
-export async function getAttendanceSession(stream, year, cls, date) {
+export async function getAttendanceSession(stream, year, cls, date, academicYearId = null) {
   const canonicalClass = normalizeClassName(cls) || cls;
-  const { data, error } = await supabase
+  const effectiveAyId = academicYearId || (await getCurrentAcademicYearId());
+  let query = supabase
     .from('attendance_sessions')
     .select('*')
     .eq('stream', stream)
     .eq('year', year)
     .eq('class', canonicalClass)
-    .eq('date', date)
-    .maybeSingle();
+    .eq('date', date);
+
+  if (effectiveAyId && effectiveAyId !== 'ALL') {
+    query = query.eq('academic_year_id', effectiveAyId);
+  }
+
+  const { data, error } = await query.maybeSingle();
 
   if (error) throw error;
   return data;
@@ -56,10 +63,11 @@ export async function deleteAttendanceSession(sessionId) {
   if (error) throw error;
 }
 
-export async function saveAttendance(stream, year, cls, date, records, userId) {
+export async function saveAttendance(stream, year, cls, date, records, userId, academicYearId = null) {
   const canonicalClass = normalizeClassName(cls) || cls;
+  const effectiveAyId = academicYearId || (await getCurrentAcademicYearId());
   // 1. Get or create session
-  let session = await getAttendanceSession(stream, year, canonicalClass, date);
+  let session = await getAttendanceSession(stream, year, canonicalClass, date, effectiveAyId);
   
   if (!session) {
     const classId = await getClassId(stream, year, canonicalClass);
@@ -67,6 +75,7 @@ export async function saveAttendance(stream, year, cls, date, records, userId) {
       stream, year, class: canonicalClass, date, created_by: userId
     };
     if (classId) insertPayload.class_id = classId;
+    if (effectiveAyId) insertPayload.academic_year_id = effectiveAyId;
 
     const { data: newSession, error: sessionErr } = await supabase
       .from('attendance_sessions')

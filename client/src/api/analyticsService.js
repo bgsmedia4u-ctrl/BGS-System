@@ -1,44 +1,77 @@
 import { supabase } from './supabase';
 import { normalizeClassName } from './classService';
+import { getCurrentAcademicYearId } from './academicYearService';
 
 /**
- * Calculates analytics for a specific batch (stream, year, class)
+ * Calculates analytics for a specific batch (stream, year, class, academicYearId)
  */
-export async function getStudentAnalytics(stream, year, cls) {
+export async function getStudentAnalytics(stream, year, cls, academicYearId = null) {
   const canonicalClass = normalizeClassName(cls) || cls;
-  // 1. Fetch students for this batch
-  const { data: students, error: stdErr } = await supabase
-    .from('students')
-    .select('id, name, roll_number, parent_phone')
-    .eq('stream', stream)
-    .eq('year', year)
-    .eq('class', canonicalClass);
+  const effectiveAyId = academicYearId === 'ALL' ? null : (academicYearId || (await getCurrentAcademicYearId()));
 
-  if (stdErr) throw stdErr;
-  if (!students || students.length === 0) return { overallAttendance: 0, subjectData: [], studentsOfConcern: [] };
+  // 1. Fetch students for this batch (check historical enrollments first if year-filtered)
+  let students = [];
+  if (effectiveAyId) {
+    const { data: enrollments, error: enrErr } = await supabase
+      .from('student_enrollments')
+      .select('roll_number, students(id, name, roll_number, parent_phone)')
+      .eq('academic_year_id', effectiveAyId)
+      .eq('stream', stream)
+      .eq('year', year)
+      .eq('class', canonicalClass);
+
+    if (!enrErr && enrollments && enrollments.length > 0) {
+      students = enrollments
+        .filter(e => e.students)
+        .map(e => ({ ...e.students, roll_number: e.roll_number ?? e.students.roll_number }));
+    }
+  }
+
+  if (students.length === 0) {
+    let stdQuery = supabase
+      .from('students')
+      .select('id, name, roll_number, parent_phone')
+      .eq('stream', stream)
+      .eq('year', year)
+      .eq('class', canonicalClass);
+    if (effectiveAyId) {
+      stdQuery = stdQuery.eq('academic_year_id', effectiveAyId);
+    }
+    const { data, error: stdErr } = await stdQuery;
+    if (stdErr) throw stdErr;
+    students = data || [];
+  }
+
+  if (students.length === 0) return { overallAttendance: 0, subjectData: [], studentsOfConcern: [] };
 
   const studentIds = students.map(s => s.id);
 
-  // 2. Fetch attendance records
-  const { data: attendance, error: attErr } = await supabase
+  // 2. Fetch attendance records (scoped by academic_year_id when selected)
+  const { data: rawAttendance, error: attErr } = await supabase
     .from('attendance_records')
-    .select('student_id, is_absent')
+    .select('student_id, is_absent, attendance_sessions(academic_year_id)')
     .in('student_id', studentIds);
 
   if (attErr) throw attErr;
+  const attendance = effectiveAyId
+    ? (rawAttendance || []).filter(r => r.attendance_sessions?.academic_year_id === effectiveAyId)
+    : (rawAttendance || []);
 
-  // 3. Fetch test marks
-  const { data: marks, error: marksErr } = await supabase
+  // 3. Fetch test marks (scoped by academic_year_id when selected)
+  const { data: rawMarks, error: marksErr } = await supabase
     .from('mark_entries')
     .select(`
       student_id, 
       marks, 
       is_absent,
-      tests ( created_at )
+      tests ( created_at, academic_year_id )
     `)
     .in('student_id', studentIds);
 
   if (marksErr) throw marksErr;
+  const marks = effectiveAyId
+    ? (rawMarks || []).filter(m => m.tests?.academic_year_id === effectiveAyId)
+    : (rawMarks || []);
 
   // -- Aggregation --
   const studentMap = {};
@@ -145,7 +178,8 @@ export async function getStudentAnalytics(stream, year, cls) {
 /**
  * Fetches stream-wise toppers ranked by overall test performance
  */
-export async function getStreamToppers(stream) {
+export async function getStreamToppers(stream, academicYearId = null) {
+  const effectiveAyId = academicYearId === 'ALL' ? null : (academicYearId || (await getCurrentAcademicYearId()));
   const { data: students, error: stdErr } = await supabase
     .from('students')
     .select('id, name, roll_number, stream, year, class')
@@ -156,12 +190,15 @@ export async function getStreamToppers(stream) {
 
   const studentIds = students.map(s => s.id);
 
-  const { data: marks, error: marksErr } = await supabase
+  const { data: rawMarks, error: marksErr } = await supabase
     .from('mark_entries')
-    .select('student_id, marks, is_absent')
+    .select('student_id, marks, is_absent, tests(academic_year_id)')
     .in('student_id', studentIds);
 
   if (marksErr) throw marksErr;
+  const marks = effectiveAyId
+    ? (rawMarks || []).filter(m => m.tests?.academic_year_id === effectiveAyId)
+    : (rawMarks || []);
 
   const scoreMap = {};
   students.forEach(s => {
@@ -196,7 +233,8 @@ export async function getStreamToppers(stream) {
 /**
  * Fetches irregular students across the entire institution (< 75% attendance)
  */
-export async function getIrregularStudents(threshold = 75) {
+export async function getIrregularStudents(threshold = 75, academicYearId = null) {
+  const effectiveAyId = academicYearId === 'ALL' ? null : (academicYearId || (await getCurrentAcademicYearId()));
   const { data: students, error: stdErr } = await supabase
     .from('students')
     .select('id, name, roll_number, stream, year, class, parent_phone');
@@ -206,12 +244,15 @@ export async function getIrregularStudents(threshold = 75) {
 
   const studentIds = students.map(s => s.id);
 
-  const { data: attendance, error: attErr } = await supabase
+  const { data: rawAttendance, error: attErr } = await supabase
     .from('attendance_records')
-    .select('student_id, is_absent')
+    .select('student_id, is_absent, attendance_sessions(academic_year_id)')
     .in('student_id', studentIds);
 
   if (attErr) throw attErr;
+  const attendance = effectiveAyId
+    ? (rawAttendance || []).filter(rec => rec.attendance_sessions?.academic_year_id === effectiveAyId)
+    : (rawAttendance || []);
 
   const attMap = {};
   students.forEach(s => {

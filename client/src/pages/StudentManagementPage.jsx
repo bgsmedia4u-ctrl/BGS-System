@@ -16,6 +16,12 @@ import {
   updateAdmissionStatus
 } from '../api/studentProfileService';
 import { CLASS_OPTIONS } from '../api/marksService';
+import {
+  fetchAcademicYears,
+  createAcademicYear,
+  previewStudentPromotion,
+  executeStudentPromotion
+} from '../api/academicYearService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import { 
@@ -74,6 +80,26 @@ export default function StudentManagementPage() {
   const [isBatchShiftModalOpen, setIsBatchShiftModalOpen] = useState(false);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
   const [isBatchRemoveModalOpen, setIsBatchRemoveModalOpen] = useState(false);
+  const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
+
+  // Academic Years & Batch Promotion State
+  const [academicYears, setAcademicYears] = useState([]);
+  const [promoteForm, setPromoteForm] = useState({
+    sourceYearId: '',
+    targetYearId: '',
+    stream: 'ALL',
+    setTargetAsCurrent: true
+  });
+  const [promotePreview, setPromotePreview] = useState(null);
+  const [promoteLoading, setPromoteLoading] = useState(false);
+  const [promoteExecuting, setPromoteExecuting] = useState(false);
+  const [showNewYearForm, setShowNewYearForm] = useState(false);
+  const [newYearForm, setNewYearForm] = useState({
+    name: '',
+    start_date: '',
+    end_date: ''
+  });
+  const [creatingYear, setCreatingYear] = useState(false);
 
   // Active target student for single actions
   const [targetStudent, setTargetStudent] = useState(null);
@@ -119,17 +145,108 @@ export default function StudentManagementPage() {
   async function fetchInitialData() {
     setLoading(true);
     try {
-      const [stuData, admData] = await Promise.all([
+      const [stuData, admData, yearsData] = await Promise.all([
         getAllStudents(),
-        getAdmissions()
+        getAdmissions(),
+        fetchAcademicYears({ forceRefresh: true }).catch(() => [])
       ]);
       setStudents(stuData || []);
       setAdmissions(admData || []);
+      setAcademicYears(yearsData || []);
     } catch (err) {
       console.error('Failed to load students:', err);
       toast.error('Failed to load student data');
     } finally {
       setLoading(false);
+    }
+  }
+
+  function openPromoteModal() {
+    const current = academicYears.find(y => y.is_current) || academicYears[0];
+    const next = academicYears.find(y => current && y.id !== current.id) || null;
+    setPromoteForm({
+      sourceYearId: current ? current.id : '',
+      targetYearId: next ? next.id : '',
+      stream: 'ALL',
+      setTargetAsCurrent: true
+    });
+    setPromotePreview(null);
+    setShowNewYearForm(false);
+    setIsPromoteModalOpen(true);
+  }
+
+  async function handleCreateAcademicYear(e) {
+    e.preventDefault();
+    if (!newYearForm.name.trim() || !newYearForm.start_date || !newYearForm.end_date) {
+      toast.error('Enter academic year name, start date, and end date.');
+      return;
+    }
+    setCreatingYear(true);
+    try {
+      const created = await createAcademicYear({
+        name: newYearForm.name.trim(),
+        start_date: newYearForm.start_date,
+        end_date: newYearForm.end_date,
+        is_current: false
+      });
+      const refreshed = await fetchAcademicYears({ forceRefresh: true });
+      setAcademicYears(refreshed);
+      setPromoteForm(prev => ({ ...prev, targetYearId: created.id }));
+      setNewYearForm({ name: '', start_date: '', end_date: '' });
+      setShowNewYearForm(false);
+      toast.success(`Academic year ${created.name} created`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to create academic year');
+    } finally {
+      setCreatingYear(false);
+    }
+  }
+
+  async function handlePreviewPromotion() {
+    if (!promoteForm.sourceYearId || !promoteForm.targetYearId) {
+      toast.error('Select both Source and Target academic years.');
+      return;
+    }
+    if (promoteForm.sourceYearId === promoteForm.targetYearId) {
+      toast.error('Source and Target academic years must be different.');
+      return;
+    }
+    setPromoteLoading(true);
+    try {
+      const preview = await previewStudentPromotion({
+        sourceYearId: promoteForm.sourceYearId,
+        targetYearId: promoteForm.targetYearId,
+        stream: promoteForm.stream
+      });
+      setPromotePreview(preview);
+    } catch (err) {
+      console.error('Preview promotion error:', err);
+      toast.error(err.message || 'Failed to preview promotion');
+    } finally {
+      setPromoteLoading(false);
+    }
+  }
+
+  async function handleExecutePromotion() {
+    if (!promotePreview) return;
+    setPromoteExecuting(true);
+    try {
+      const res = await executeStudentPromotion({
+        sourceYearId: promoteForm.sourceYearId,
+        targetYearId: promoteForm.targetYearId,
+        stream: promoteForm.stream,
+        setTargetAsCurrent: promoteForm.setTargetAsCurrent
+      });
+      toast.success(
+        `Promotion complete: ${res.promotedCount} promoted to 2nd Year, ${res.graduatedCount} marked Alumni.`
+      );
+      setIsPromoteModalOpen(false);
+      await fetchInitialData();
+    } catch (err) {
+      console.error('Execute promotion error:', err);
+      toast.error(err.message || 'Failed to execute promotion');
+    } finally {
+      setPromoteExecuting(false);
     }
   }
 
@@ -563,7 +680,26 @@ export default function StudentManagementPage() {
         </div>
 
         {isAdmin && (
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              onClick={openPromoteModal}
+              style={{
+                background: '#fff',
+                color: 'var(--maroon-900)',
+                border: '1px solid var(--maroon-900)',
+                padding: '10px 16px',
+                borderRadius: 10,
+                fontWeight: 600,
+                fontSize: '0.9rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <GraduationCap size={18} /> Promote Students
+            </button>
             <button
               onClick={() => openRegisterModal()}
               style={{
@@ -1632,6 +1768,215 @@ export default function StudentManagementPage() {
                 style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 8, fontWeight: 600, cursor: 'pointer', flex: 1 }}
               >
                 Confirm Permanent Delete ({selectedIds.size})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════════════════════
+          MODAL 6: BATCH ACADEMIC YEAR PROMOTION
+      ═══════════════════════════════════════════════════ */}
+      {isPromoteModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+          <div style={{ background: '#fff', width: '100%', maxWidth: 680, borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.2)', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FAF7F7' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ background: '#FCEFEF', color: 'var(--maroon-900)', width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <GraduationCap size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--maroon-900)' }}>Academic Year Rollover &amp; Student Promotion</h3>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    Promote 1st Year batches to 2nd Year and graduate 2nd Year batches to Alumni while preserving all historical marks and attendance.
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setIsPromoteModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{ padding: 24, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: 4 }}>Source Academic Year</label>
+                  <select
+                    value={promoteForm.sourceYearId}
+                    onChange={e => { setPromoteForm(p => ({ ...p, sourceYearId: e.target.value })); setPromotePreview(null); }}
+                    style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
+                  >
+                    <option value="">Select source year...</option>
+                    {academicYears.map(ay => (
+                      <option key={ay.id} value={ay.id}>{ay.name}{ay.is_current ? ' (Current)' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: 4 }}>Target Academic Year</label>
+                  <select
+                    value={promoteForm.targetYearId}
+                    onChange={e => { setPromoteForm(p => ({ ...p, targetYearId: e.target.value })); setPromotePreview(null); }}
+                    style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
+                  >
+                    <option value="">Select target year...</option>
+                    {academicYears.map(ay => (
+                      <option key={ay.id} value={ay.id}>{ay.name}{ay.is_current ? ' (Current)' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: 4 }}>Stream Filter</label>
+                  <select
+                    value={promoteForm.stream}
+                    onChange={e => { setPromoteForm(p => ({ ...p, stream: e.target.value })); setPromotePreview(null); }}
+                    style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
+                  >
+                    <option value="ALL">All Streams</option>
+                    <option value="Science">Science</option>
+                    <option value="Commerce">Commerce</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={promoteForm.setTargetAsCurrent}
+                    onChange={e => setPromoteForm(p => ({ ...p, setTargetAsCurrent: e.target.checked }))}
+                  />
+                  Switch active academic year to Target Year on completion
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setShowNewYearForm(v => !v)}
+                  style={{ background: 'none', border: 'none', color: 'var(--maroon-900)', fontWeight: 600, fontSize: '0.84rem', cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  {showNewYearForm ? 'Hide New Academic Year Form' : '+ Add New Academic Year'}
+                </button>
+              </div>
+
+              {showNewYearForm && (
+                <form onSubmit={handleCreateAcademicYear} style={{ background: '#F9FAFB', border: '1px solid var(--border-color)', borderRadius: 10, padding: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, alignItems: 'end' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: 4 }}>Name (e.g. 2028-29)</label>
+                    <input
+                      type="text"
+                      value={newYearForm.name}
+                      onChange={e => setNewYearForm(p => ({ ...p, name: e.target.value }))}
+                      placeholder="2028-29"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: 4 }}>Start Date</label>
+                    <input
+                      type="date"
+                      value={newYearForm.start_date}
+                      onChange={e => setNewYearForm(p => ({ ...p, start_date: e.target.value }))}
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: 4 }}>End Date</label>
+                    <input
+                      type="date"
+                      value={newYearForm.end_date}
+                      onChange={e => setNewYearForm(p => ({ ...p, end_date: e.target.value }))}
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: 6, border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={creatingYear}
+                    style={{ background: 'var(--maroon-900)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                  >
+                    {creatingYear ? 'Saving...' : 'Create Year'}
+                  </button>
+                </form>
+              )}
+
+              <div>
+                <button
+                  type="button"
+                  onClick={handlePreviewPromotion}
+                  disabled={promoteLoading}
+                  style={{ background: '#F3F4F6', color: 'var(--text-main)', border: '1px solid var(--border-color)', padding: '9px 16px', borderRadius: 8, fontWeight: 600, fontSize: '0.88rem', cursor: 'pointer' }}
+                >
+                  {promoteLoading ? 'Calculating Promotion Plan...' : 'Preview Promotion (Dry Run)'}
+                </button>
+              </div>
+
+              {promotePreview && (
+                <div style={{ border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, background: '#FAFAFA', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                    <div style={{ background: '#ECFDF5', padding: 10, borderRadius: 8, textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: '#065F46', fontWeight: 600 }}>1st -&gt; 2nd Year</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 700, color: '#065F46' }}>{promotePreview.summary.promotedCount}</div>
+                    </div>
+                    <div style={{ background: '#EFF6FF', padding: 10, borderRadius: 8, textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: '#1D4ED8', fontWeight: 600 }}>2nd Year -&gt; Alumni</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 700, color: '#1D4ED8' }}>{promotePreview.summary.graduatedCount}</div>
+                    </div>
+                    <div style={{ background: '#FEF3C7', padding: 10, borderRadius: 8, textAlign: 'center' }}>
+                      <div style={{ fontSize: '0.75rem', color: '#92400E', fontWeight: 600 }}>Skipped / Existing</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 700, color: '#92400E' }}>{promotePreview.summary.skippedCount}</div>
+                    </div>
+                  </div>
+
+                  {promotePreview.promotions.length > 0 && (
+                    <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid #E5E7EB', borderRadius: 8, background: '#fff' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                        <thead>
+                          <tr style={{ background: '#F3F4F6', textAlign: 'left' }}>
+                            <th style={{ padding: '6px 10px' }}>Student</th>
+                            <th style={{ padding: '6px 10px' }}>From</th>
+                            <th style={{ padding: '6px 10px' }}>To (New Roll)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {promotePreview.promotions.slice(0, 50).map(item => (
+                            <tr key={item.student_id} style={{ borderTop: '1px solid #F3F4F6' }}>
+                              <td style={{ padding: '6px 10px', fontWeight: 500 }}>{item.name}</td>
+                              <td style={{ padding: '6px 10px', color: 'var(--text-muted)' }}>{item.fromYear} {item.fromClass} (#{item.fromRoll})</td>
+                              <td style={{ padding: '6px 10px', color: '#065F46', fontWeight: 600 }}>{item.toYear} {item.toClass} (#{item.toRoll})</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div style={{ padding: '14px 24px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', gap: 10, background: '#FAFAFA' }}>
+              <button
+                type="button"
+                onClick={() => setIsPromoteModalOpen(false)}
+                style={{ background: '#F5F5F5', border: '1px solid var(--border-color)', padding: '9px 18px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!promotePreview || promoteExecuting || (promotePreview.summary.promotedCount === 0 && promotePreview.summary.graduatedCount === 0)}
+                onClick={handleExecutePromotion}
+                style={{
+                  background: !promotePreview || (promotePreview.summary.promotedCount === 0 && promotePreview.summary.graduatedCount === 0) ? '#D1D5DB' : 'var(--maroon-900)',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '9px 18px',
+                  borderRadius: 8,
+                  fontWeight: 600,
+                  cursor: !promotePreview ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {promoteExecuting ? 'Executing Promotion...' : 'Confirm Promotion'}
               </button>
             </div>
           </div>

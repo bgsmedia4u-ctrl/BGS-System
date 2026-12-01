@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getStudentAnalytics, getStreamToppers, getIrregularStudents } from '../api/analyticsService';
+import { fetchAcademicYears } from '../api/academicYearService';
 import { useClasses } from '../hooks/useClasses';
 import ClassSelectOptions from '../components/ClassSelectOptions';
 import Layout from '../components/Layout';
@@ -10,10 +11,21 @@ import { triggerAbsentStudentSms } from '../data/notifications';
 
 export default function AnalyticsDashboardPage() {
   const [loading, setLoading] = useState(false);
+  const [academicYears, setAcademicYears] = useState([]);
+  const [academicYearId, setAcademicYearId] = useState('');
   const [stream, setStream] = useState('Science');
   const [year, setYear] = useState('1st Year');
   const [cls, setCls] = useState('FTB - 1');
   const { classNames } = useClasses(stream, year);
+
+  useEffect(() => {
+    fetchAcademicYears().then(years => {
+      setAcademicYears(years);
+      const curr = years.find(y => y.is_current) || years[0];
+      if (curr?.id) setAcademicYearId(curr.id);
+      else setAcademicYearId('ALL');
+    });
+  }, []);
 
   useEffect(() => {
     if (classNames.length > 0 && !classNames.includes(cls)) {
@@ -28,21 +40,21 @@ export default function AnalyticsDashboardPage() {
   const [irregularStudents, setIrregularStudents] = useState([]);
 
   useEffect(() => {
-    fetchBatchAnalytics();
-  }, [stream, year, cls]);
+    if (academicYearId) fetchBatchAnalytics();
+  }, [stream, year, cls, academicYearId]);
 
   useEffect(() => {
-    fetchToppers();
-  }, [topperStream]);
+    if (academicYearId) fetchToppers();
+  }, [topperStream, academicYearId]);
 
   useEffect(() => {
-    fetchIrregular();
-  }, []);
+    if (academicYearId) fetchIrregular();
+  }, [academicYearId]);
 
   async function fetchBatchAnalytics() {
     setLoading(true);
     try {
-      const data = await getStudentAnalytics(stream, year, cls);
+      const data = await getStudentAnalytics(stream, year, cls, academicYearId);
       setAnalytics(data);
     } catch (err) {
       console.error(err);
@@ -54,7 +66,7 @@ export default function AnalyticsDashboardPage() {
 
   async function fetchToppers() {
     try {
-      const data = await getStreamToppers(topperStream);
+      const data = await getStreamToppers(topperStream, academicYearId);
       setToppers(data || []);
     } catch (err) {
       console.error(err);
@@ -64,7 +76,7 @@ export default function AnalyticsDashboardPage() {
 
   async function fetchIrregular() {
     try {
-      const data = await getIrregularStudents(75);
+      const data = await getIrregularStudents(75, academicYearId);
       setIrregularStudents(data || []);
     } catch (err) {
       console.error(err);
@@ -276,6 +288,17 @@ export default function AnalyticsDashboardPage() {
 
         {/* SECTION 3: BATCH ANALYTICS FILTER & DETAILS */}
         <div className="card" style={{ marginBottom: 24, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <div className="form-group" style={{ marginBottom: 0, flex: 1, minWidth: 160 }}>
+            <label className="form-label">Academic Year</label>
+            <select className="form-input" value={academicYearId} onChange={e => setAcademicYearId(e.target.value)}>
+              {academicYears.filter(ay => ay.id).map(ay => (
+                <option key={ay.id} value={ay.id}>
+                  {ay.name}{ay.is_current ? ' (Current)' : ''}
+                </option>
+              ))}
+              <option value="ALL">All Academic Years</option>
+            </select>
+          </div>
           <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
             <label className="form-label">Stream</label>
             <select className="form-input" value={stream} onChange={e => setStream(e.target.value)}>

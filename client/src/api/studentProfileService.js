@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { normalizeClassName, getClassId } from './classService';
+import { getCurrentAcademicYearId } from './academicYearService';
 
 // ─── Query Individual Student ───
 export async function getStudentById(studentId) {
@@ -98,19 +99,36 @@ export async function getStudentMarks(studentId) {
   }
 }
 
+// ─── Query Historical Enrollment for Academic Year ───
+export async function getStudentEnrollmentForYear(studentId, academicYearId) {
+  if (!studentId || !academicYearId || academicYearId === 'ALL') return null;
+  const { data, error } = await supabase
+    .from('student_enrollments')
+    .select('*')
+    .eq('student_id', studentId)
+    .eq('academic_year_id', academicYearId)
+    .maybeSingle();
+  if (error) return null;
+  return data;
+}
+
 // ─── Query Comprehensive Test & Marks Report ───
-export async function getStudentTestReport(studentId, stream, year, cls) {
+export async function getStudentTestReport(studentId, stream, year, cls, academicYearId = null) {
   // 1. Fetch all tests conducted for this student's batch
   let batchTests = [];
   try {
     const canonicalClass = normalizeClassName(cls) || cls;
-    const { data, error } = await supabase
+    let query = supabase
       .from('tests')
       .select('*')
       .eq('stream', stream)
       .eq('year', year)
       .eq('class', canonicalClass)
       .order('created_at', { ascending: false });
+    if (academicYearId && academicYearId !== 'ALL') {
+      query = query.eq('academic_year_id', academicYearId);
+    }
+    const { data, error } = await query;
     if (!error && data) {
       batchTests = data;
     }
@@ -163,9 +181,13 @@ export async function getStudentTestReport(studentId, stream, year, cls) {
 
   // Build combined list of tests: start with all batch tests conducted
   const allTests = [...batchTests];
-  // Add any test the student wrote from previous classes or batches
+  // Add any test the student wrote from previous classes or batches (matching academicYearId if filtered)
   markEntries.forEach(me => {
-    if (me.tests && !allTests.some(t => t.id === me.test_id)) {
+    if (
+      me.tests &&
+      !allTests.some(t => t.id === me.test_id) &&
+      (!academicYearId || academicYearId === 'ALL' || me.tests.academic_year_id === academicYearId)
+    ) {
       allTests.push(me.tests);
     }
   });
@@ -260,7 +282,7 @@ export async function getStudentTestReport(studentId, stream, year, cls) {
 }
 
 // ─── Query Student Attendance History ───
-export async function getStudentAttendance(studentId) {
+export async function getStudentAttendance(studentId, academicYearId = null) {
   try {
     let attendanceData = [];
     const { data, error } = await supabase
@@ -295,6 +317,12 @@ export async function getStudentAttendance(studentId) {
       attendanceData = data;
     }
 
+    if (academicYearId && academicYearId !== 'ALL') {
+      attendanceData = attendanceData.filter(
+        r => r.attendance_sessions?.academic_year_id === academicYearId
+      );
+    }
+
     // Sort by session date descending
     const sorted = attendanceData.sort((a, b) => {
       const dateA = new Date(a.attendance_sessions?.date || a.created_at || 0);
@@ -310,12 +338,12 @@ export async function getStudentAttendance(studentId) {
 }
 
 // ─── Query Compliances & Teacher Remarks ───
-export async function getStudentCompliances(studentId) {
+export async function getStudentCompliances(studentId, academicYearId = null) {
   try {
     let records = [];
     const { data, error } = await supabase
       .from('attendance_records')
-      .select('remarks, attendance_sessions(date)')
+      .select('remarks, attendance_sessions(date, academic_year_id)')
       .eq('student_id', studentId)
       .not('remarks', 'is', null)
       .not('remarks', 'eq', '');
@@ -333,16 +361,22 @@ export async function getStudentCompliances(studentId) {
         const sessionIds = [...new Set(rawRecords.map(r => r.session_id).filter(Boolean))];
         const { data: sessionRows } = await supabase
           .from('attendance_sessions')
-          .select('id, date')
+          .select('id, date, academic_year_id')
           .in('id', sessionIds);
-        const sessionMap = new Map((sessionRows || []).map(s => [s.id, s.date]));
+        const sessionMap = new Map((sessionRows || []).map(s => [s.id, s]));
         records = rawRecords.map(r => ({
           remarks: r.remarks,
-          attendance_sessions: { date: sessionMap.get(r.session_id) || null }
+          attendance_sessions: sessionMap.get(r.session_id) || null
         }));
       }
     } else if (data) {
       records = data;
+    }
+
+    if (academicYearId && academicYearId !== 'ALL') {
+      records = records.filter(
+        r => r.attendance_sessions?.academic_year_id === academicYearId
+      );
     }
 
     const sorted = records.sort((a, b) => {
@@ -362,18 +396,23 @@ export async function getStudentCompliances(studentId) {
 }
 
 // ─── Uniqueness & Roll Number Helpers ───
-export async function checkRollNumberAvailable(stream, year, cls, rollNumber, excludeStudentId = null) {
+export async function checkRollNumberAvailable(stream, year, cls, rollNumber, excludeStudentId = null, academicYearId = null) {
   const rollInt = parseInt(rollNumber, 10);
   if (isNaN(rollInt) || rollInt <= 0) return false;
 
   try {
     const canonicalClass = normalizeClassName(cls) || cls;
+    const effectiveAyId = academicYearId || (await getCurrentAcademicYearId());
     let query = supabase
       .from('students')
       .select('id, name, roll_number')
       .eq('stream', stream)
       .eq('year', year)
       .eq('class', canonicalClass);
+
+    if (effectiveAyId) {
+      query = query.eq('academic_year_id', effectiveAyId);
+    }
 
     if (excludeStudentId) {
       query = query.neq('id', excludeStudentId);
@@ -392,15 +431,22 @@ export async function checkRollNumberAvailable(stream, year, cls, rollNumber, ex
   }
 }
 
-export async function getNextAvailableRollNumber(stream, year, cls) {
+export async function getNextAvailableRollNumber(stream, year, cls, academicYearId = null) {
   try {
     const canonicalClass = normalizeClassName(cls) || cls;
-    const { data, error } = await supabase
+    const effectiveAyId = academicYearId || (await getCurrentAcademicYearId());
+    let query = supabase
       .from('students')
       .select('roll_number')
       .eq('stream', stream)
       .eq('year', year)
       .eq('class', canonicalClass);
+
+    if (effectiveAyId) {
+      query = query.eq('academic_year_id', effectiveAyId);
+    }
+
+    const { data, error } = await query;
 
     if (error || !data || data.length === 0) return 1;
 
@@ -424,14 +470,19 @@ export async function registerStudent(studentData) {
   }
 
   const canonicalClass = normalizeClassName(studentData.class) || studentData.class;
-  const classId = await getClassId(studentData.stream, studentData.year, canonicalClass);
+  const [classId, effectiveAyId] = await Promise.all([
+    getClassId(studentData.stream, studentData.year, canonicalClass),
+    studentData.academic_year_id || getCurrentAcademicYearId()
+  ]);
 
   // Validate uniqueness in the specified batch
   const isAvailable = await checkRollNumberAvailable(
     studentData.stream,
     studentData.year,
     canonicalClass,
-    rollInt
+    rollInt,
+    null,
+    effectiveAyId
   );
 
   if (!isAvailable) {
@@ -446,6 +497,7 @@ export async function registerStudent(studentData) {
     year: studentData.year,
     class: canonicalClass,
     ...(classId ? { class_id: classId } : {}),
+    ...(effectiveAyId ? { academic_year_id: effectiveAyId } : {}),
     roll_number: rollInt,
     parent_phone: studentData.parent_phone?.trim() || null,
     status: studentData.status || 'Active',
@@ -482,6 +534,20 @@ export async function registerStudent(studentData) {
       }
       throw error;
     }
+
+    if (data && effectiveAyId) {
+      await supabase.from('student_enrollments').upsert({
+        student_id: data.id,
+        academic_year_id: effectiveAyId,
+        stream: data.stream,
+        year: data.year,
+        class: data.class,
+        ...(classId ? { class_id: classId } : {}),
+        roll_number: data.roll_number,
+        status: data.status || 'Active'
+      }, { onConflict: 'student_id,academic_year_id' }).catch(() => {});
+    }
+
     return data;
   } catch (err) {
     throw err;
@@ -622,6 +688,18 @@ export async function shiftStudent(studentId, { targetStream, targetYear, target
         return retryData;
       }
       throw error;
+    }
+    if (data && data.academic_year_id) {
+      await supabase.from('student_enrollments').upsert({
+        student_id: data.id,
+        academic_year_id: data.academic_year_id,
+        stream: data.stream,
+        year: data.year,
+        class: data.class,
+        ...(classId ? { class_id: classId } : {}),
+        roll_number: data.roll_number,
+        status: data.status || 'Active'
+      }, { onConflict: 'student_id,academic_year_id' }).catch(() => {});
     }
     return data;
   } catch (err) {

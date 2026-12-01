@@ -179,6 +179,7 @@ CREATE TABLE public.weekly_reports (
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
 
     -- Report Metadata
+    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     report_date DATE NOT NULL,
     subject TEXT,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'submitted')),
@@ -235,7 +236,16 @@ CREATE TABLE public.announcements (
 -- ═══════════════════════════════════════════════════
 -- Source: marks_setup.sql + fix_duplicates.sql
 
--- 6.0 Canonical Classes Lookup & Migration Log
+-- 6.0 Canonical Academic Years, Classes Lookup & Migration Log
+CREATE TABLE IF NOT EXISTS public.academic_years (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL UNIQUE,
+    start_date DATE,
+    end_date DATE,
+    is_current BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS public.classes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
@@ -268,6 +278,7 @@ CREATE TABLE public.students (
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
     class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     roll_number INT,
     parent_phone TEXT,
     parent_name TEXT,
@@ -277,7 +288,22 @@ CREATE TABLE public.students (
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT unique_student_batch UNIQUE (stream, year, class, roll_number)
+    CONSTRAINT unique_student_batch_year UNIQUE (academic_year_id, stream, year, class, roll_number)
+);
+
+CREATE TABLE IF NOT EXISTS public.student_enrollments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+    academic_year_id UUID NOT NULL REFERENCES public.academic_years(id) ON DELETE CASCADE,
+    stream TEXT NOT NULL CHECK (stream IN ('Science', 'Commerce')),
+    year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year', 'Alumni')),
+    class TEXT NOT NULL,
+    class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+    roll_number INT,
+    status TEXT NOT NULL DEFAULT 'Active',
+    promoted_from_enrollment_id UUID REFERENCES public.student_enrollments(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (student_id, academic_year_id)
 );
 
 -- 6b. Tests
@@ -288,10 +314,11 @@ CREATE TABLE public.tests (
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
     class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     subjects JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(name, stream, year, class)
+    CONSTRAINT tests_year_name_batch_key UNIQUE(academic_year_id, name, stream, year, class)
 );
 
 -- 6c. Mark Entries
@@ -318,11 +345,12 @@ CREATE TABLE public.attendance_sessions (
     year TEXT NOT NULL CHECK (year IN ('1st Year', '2nd Year')),
     class TEXT NOT NULL,
     class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     date DATE NOT NULL,
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
-    UNIQUE(stream, year, class, date)
+    CONSTRAINT attendance_sessions_year_batch_date_key UNIQUE(academic_year_id, stream, year, class, date)
 );
 
 CREATE TABLE public.attendance_records (
@@ -404,6 +432,7 @@ CREATE TABLE public.syllabus_progress (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     module_id UUID REFERENCES public.syllabus_modules(id) ON DELETE CASCADE NOT NULL,
     teacher_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+    academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
     status syllabus_status DEFAULT 'not_started' NOT NULL,
     completion_date DATE,
     UNIQUE(module_id, teacher_id)
@@ -448,6 +477,8 @@ CREATE TABLE public.teacher_tasks (
 -- SECTION 13: ROW LEVEL SECURITY — Enable on all tables
 -- ═══════════════════════════════════════════════════
 
+ALTER TABLE public.academic_years ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_enrollments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.class_migration_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.persons ENABLE ROW LEVEL SECURITY;
@@ -516,6 +547,18 @@ CREATE POLICY "Admins can delete announcements" ON public.announcements
     FOR DELETE USING (public.is_admin());
 
 -- ─── 14d. Students & Classes ───
+CREATE POLICY "Authenticated users can view academic_years" ON public.academic_years
+    FOR SELECT USING (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Admins can manage academic_years" ON public.academic_years
+    FOR ALL USING (public.is_admin());
+
+CREATE POLICY "Authenticated users can view student_enrollments" ON public.student_enrollments
+    FOR SELECT USING (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Admins can manage student_enrollments" ON public.student_enrollments
+    FOR ALL USING (public.is_admin());
+
 CREATE POLICY "Authenticated users can view classes" ON public.classes
     FOR SELECT USING (auth.uid() IS NOT NULL);
 

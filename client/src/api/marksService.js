@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { CANONICAL_CLASSES, normalizeClassName, getClassId } from './classService';
+import { getCurrentAcademicYearId } from './academicYearService';
 
 // ─── Batch class options ───
 export const CLASS_OPTIONS = CANONICAL_CLASSES;
@@ -49,10 +50,11 @@ async function assertNotAdmin() {
 }
 
 // ─── Tests ───
-export async function getTestsByBatch(stream, year, cls) {
+export async function getTestsByBatch(stream, year, cls, academicYearId = null) {
   await assertNotAdmin();
   const canonicalClass = normalizeClassName(cls) || cls;
-  const { data, error } = await supabase
+  const effectiveAyId = academicYearId || (await getCurrentAcademicYearId());
+  let query = supabase
     .from('tests')
     .select('*')
     .eq('stream', stream)
@@ -60,14 +62,22 @@ export async function getTestsByBatch(stream, year, cls) {
     .eq('class', canonicalClass)
     .order('created_at', { ascending: false });
 
+  if (effectiveAyId && effectiveAyId !== 'ALL') {
+    query = query.eq('academic_year_id', effectiveAyId);
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
   return data || [];
 }
 
-export async function createTest(name, stream, year, cls, subjects, userId) {
+export async function createTest(name, stream, year, cls, subjects, userId, academicYearId = null) {
   await assertNotAdmin();
   const canonicalClass = normalizeClassName(cls) || cls;
-  const classId = await getClassId(stream, year, canonicalClass);
+  const [classId, effectiveAyId] = await Promise.all([
+    getClassId(stream, year, canonicalClass),
+    academicYearId || getCurrentAcademicYearId()
+  ]);
   const payload = {
     name,
     stream,
@@ -77,6 +87,7 @@ export async function createTest(name, stream, year, cls, subjects, userId) {
     created_by: userId,
   };
   if (classId) payload.class_id = classId;
+  if (effectiveAyId) payload.academic_year_id = effectiveAyId;
 
   const { data, error } = await supabase
     .from('tests')

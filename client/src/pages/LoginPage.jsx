@@ -63,7 +63,7 @@ export default function LoginPage() {
           <img src="/Logo-removebg-preview.png" alt="BGS School Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </div>
         <h1 className="login-title">Teachers Portal</h1>
-        <p className="login-school">BGS Public School & PU College</p>
+        <p className="login-school">BGS PU College Sidlaghatta</p>
         <p className="login-desc" style={{ marginBottom: 20 }}>
           Sign in to your account
         </p>
@@ -113,7 +113,7 @@ export default function LoginPage() {
         </p>
         
         <p style={{ marginTop: 24, fontSize: 12, color: 'var(--text-muted)' }}>
-          Shidlaghatta · Weekly Report Submission System
+          BGS PU College Sidlaghatta · Academic Reporting System
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: 16, marginTop: 14, fontSize: '0.8rem', borderTop: '1px solid var(--border-color)', paddingTop: 14 }}>

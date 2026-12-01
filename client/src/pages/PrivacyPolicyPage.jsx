@@ -17,7 +17,7 @@ export default function PrivacyPolicyPage() {
         </div>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0, color: 'var(--maroon-900)' }}>Privacy Policy & Data Protection</h1>
-          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>BGS Public School & PU College, Shidlaghatta • Last revised July 2026</span>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>BGS PU College Sidlaghatta • Last revised July 2026</span>
         </div>
       </div>
 
@@ -27,7 +27,7 @@ export default function PrivacyPolicyPage() {
             <Lock size={20} color="var(--gold-600)" /> 1. Overview of Data Processing
           </h2>
           <p>
-            BGS Institutional Portal operates under strict educational confidentiality standards. We collect, store, and process staff profiles, academic attendance logs, lesson syllabi, and administrative schedules exclusively for facilitating educational operations, academic reporting, and institutional coordination.
+            BGS PU College Sidlaghatta Portal operates under strict educational confidentiality standards. We collect, store, and process staff profiles, academic attendance logs, lesson syllabi, and administrative schedules exclusively for facilitating educational operations, academic reporting, and institutional coordination.
           </p>
         </section>
 
@@ -56,12 +56,12 @@ export default function PrivacyPolicyPage() {
             <CheckCircle size={20} color="var(--gold-600)" /> 4. User Control & Rights
           </h2>
           <p>
-            Staff members maintain total control over their personal display identifiers and academic subject designations. Via the personal <strong>Settings</strong> module, teachers may freely modify their full name and subject department at any time. For full account deletion or archived audit records, please contact the IT Administrator at Shidlaghatta Campus.
+            Staff members maintain total control over their personal display identifiers and academic subject designations. Via the personal <strong>Settings</strong> module, teachers may freely modify their full name and subject department at any time. For full account deletion or archived audit records, please contact the IT Administrator at BGS PU College Sidlaghatta.
           </p>
         </section>
 
         <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 20, marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>© 2026 BGS Public School & PU College. All rights reserved.</span>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>© 2026 BGS PU College Sidlaghatta. All rights reserved.</span>
           <button 
             onClick={() => navigate(-1)} 
             style={{ padding: '8px 18px', borderRadius: 8, background: 'var(--bg-surface-hover)', border: '1px solid var(--border-color)', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}

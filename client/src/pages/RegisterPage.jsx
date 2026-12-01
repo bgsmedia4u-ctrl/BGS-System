@@ -78,7 +78,7 @@ export default function RegisterPage() {
           <img src="/Logo-removebg-preview.png" alt="BGS School Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </div>
         <h1 className="login-title">Teacher Registration</h1>
-        <p className="login-school">BGS Public School & PU College</p>
+        <p className="login-school">BGS PU College Sidlaghatta</p>
         <p className="login-desc" style={{ marginBottom: 20 }}>
           Create an account to access the portal
         </p>

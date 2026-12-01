@@ -72,7 +72,7 @@ export default function AdminLoginPage() {
           Admin Portal
         </h1>
         <p style={{ color: '#665858', fontSize: 14, textAlign: 'center', margin: '0 0 8px' }}>
-          BGS Public School & PU College
+          BGS PU College Sidlaghatta
         </p>
         <p style={{ color: '#998C8C', fontSize: 13, textAlign: 'center', margin: '0 0 36px' }}>
           Restricted access — administrators only
@@ -135,7 +135,7 @@ export default function AdminLoginPage() {
         </button>
 
         <p style={{ color: '#998C8C', fontSize: 12, textAlign: 'center', marginTop: 24 }}>
-          BGS Sidlaghatta · Admin Access Only
+          BGS PU College Sidlaghatta · Admin Access Only
         </p>
 
         {/* Link back to teacher portal */}

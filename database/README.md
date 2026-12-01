@@ -1,4 +1,4 @@
-# database/ — BGS Teachers & Administration Portal
+# database/ — BGS PU College Sidlaghatta Portal
 
 ## What's in this folder
 
@@ -6,7 +6,7 @@
 |------|---------|
 | `master_schema.sql` | **The only file to trust** for "what does the database look like today." |
 | `migrations/` | Historical SQL files that built the schema incrementally. Already applied. Reference only — do not re-run. |
-| `seeds/` | Student roster seed data (Commerce stream). Reference only. |
+| `seeds/` | Safe fake sample student seed data (`sample_students.sql`) for local dev/testing. Real rosters belong in `private-seeds/` (gitignored). |
 
 ## Rules
 

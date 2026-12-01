@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "BGS Institutional & Teachers Portal Root Workspace",
   "scripts": {
-    "postinstall": "cd client && npm install --legacy-peer-deps",
+    "postinstall": "cd client && npm install",
     "dev": "cd client && npm run dev",
     "build": "cd client && npm run build",
     "preview": "cd client && npm run preview",

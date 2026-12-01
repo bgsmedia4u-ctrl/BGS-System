@@ -418,7 +418,7 @@ export default function ReportFormPage() {
         <div>
           <h1 className="page-title">Weekly Update</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
-            <span className="badge badge-pending">BGS Sidlaghatta</span>
+            <span className="badge badge-pending">BGS PU College Sidlaghatta</span>
             {status === 'submitted' ? (
               <span className="badge badge-submitted">Submitted</span>
             ) : (

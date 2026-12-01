@@ -515,8 +515,8 @@ export default function AdminPortalPage() {
         <div style={s.brand}>
           <div style={{ ...s.brandIcon, background: '#fff', padding: 3, overflow: 'hidden' }}><img src="/Logo-removebg-preview.png" alt="BGS Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
           <div>
-            <div style={s.brandText}>BGS Admin Portal</div>
-            <div style={{ ...s.brandSub, display: 'none' }} className="admin-nav-sub">Shidlaghatta · Management Access</div>
+            <div style={s.brandText}>BGS PU College Sidlaghatta</div>
+            <div style={{ ...s.brandSub, display: 'none' }} className="admin-nav-sub">Admin Portal · Management Access</div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

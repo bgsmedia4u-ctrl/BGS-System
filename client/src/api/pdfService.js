@@ -11,7 +11,7 @@ export const pdfService = {
     
     // Title of the document
     const content = [
-      { text: 'BGS Public School & PU College, Shidlaghatta', style: 'header', alignment: 'center' },
+      { text: 'BGS PU College Sidlaghatta', style: 'header', alignment: 'center' },
       { text: `Weekly Teachers Report - ${dateLabel}`, style: 'subheader', alignment: 'center', margin: [0, 0, 0, 20] },
     ];
 
@@ -119,7 +119,7 @@ export const pdfService = {
 
   generateMarksReport: (testName, batchLabel, subjects, rankedResults, totalMaxMarks) => {
     const content = [
-      { text: 'BGS Public School & PU College, Shidlaghatta', style: 'header', alignment: 'center' },
+      { text: 'BGS PU College Sidlaghatta', style: 'header', alignment: 'center' },
       { text: `Test Results: ${testName}`, style: 'subheader', alignment: 'center', margin: [0, 5, 0, 0] },
       { text: `Batch: ${batchLabel}`, alignment: 'center', margin: [0, 5, 0, 20], color: 'gray' },
     ];

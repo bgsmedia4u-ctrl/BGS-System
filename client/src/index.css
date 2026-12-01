@@ -1355,8 +1355,15 @@ img {
   opacity: 0.5;
 }
 
-/* â”€â”€â”€ Print Styles â”€â”€â”€ */
+/* ─── Print Styles ─── */
+.print-only {
+  display: none;
+}
+
 @media print {
+  .print-only {
+    display: block !important;
+  }
   /* Hide sidebar and header */
   .sidebar, .page-header, .no-print, .mobile-menu-btn {
     display: none !important;

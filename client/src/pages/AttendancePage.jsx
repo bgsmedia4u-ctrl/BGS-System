@@ -545,7 +545,7 @@ function PrintAttendanceView({ stream, year, cls, date, students, attendanceData
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="card print-container" style={{ padding: 32, background: '#fff', borderRadius: 16, border: '1px solid var(--border-color)' }}>
         <div className="print-header" style={{ textAlign: 'center', marginBottom: 24 }}>
-          <h2 style={{ color: 'var(--maroon-900)', margin: '0 0 6px 0', fontSize: '1.5rem', fontWeight: 700 }}>BGS Public School & PU College</h2>
+          <h2 style={{ color: 'var(--maroon-900)', margin: '0 0 6px 0', fontSize: '1.5rem', fontWeight: 700 }}>BGS PU College Sidlaghatta</h2>
           <h3 style={{ color: 'var(--text-main)', margin: '0 0 6px 0', fontSize: '1.1rem', fontWeight: 600 }}>Daily Attendance Register</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>
             {stream} • {year} • {cls} • Date: {date}

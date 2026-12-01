@@ -283,6 +283,12 @@ export default function StudentProfilePage() {
   return (
     <Layout>
       <div style={{ padding: '0 0 24px 0' }}>
+        {/* Print Header */}
+        <div className="print-only" style={{ textAlign: 'center', marginBottom: 16, borderBottom: '2px solid #731313', paddingBottom: 10 }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, color: '#731313' }}>BGS PU College Sidlaghatta</h2>
+          <p style={{ margin: '4px 0 0 0', fontSize: '0.9rem', color: '#444' }}>Student Academic & Attendance Report</p>
+        </div>
+
         {/* Navigation & Header Actions */}
         <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <button

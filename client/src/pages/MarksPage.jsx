@@ -617,7 +617,7 @@ function PrintResultsView({ tests, students, stream, year, cls }) {
       {selectedTestId && !loading && (
         <div className="card print-container table-container" style={{ padding: 32 }}>
           <div className="print-header" style={{ textAlign: 'center', marginBottom: 24 }}>
-            <h2 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>BGS Public School & PU College</h2>
+            <h2 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>BGS PU College Sidlaghatta</h2>
             <h3 style={{ color: 'var(--navy-700)', marginBottom: 4 }}>Test Results: {selectedTest.name}</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
               {stream} | {year} | {cls}

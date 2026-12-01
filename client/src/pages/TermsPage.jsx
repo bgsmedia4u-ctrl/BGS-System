@@ -17,7 +17,7 @@ export default function TermsPage() {
         </div>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0, color: 'var(--maroon-900)' }}>Institutional Terms & Conditions</h1>
-          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>BGS Public School & PU College • Staff Portal Terms of Use</span>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>BGS PU College Sidlaghatta • Staff Portal Terms of Use</span>
         </div>
       </div>
 
@@ -27,7 +27,7 @@ export default function TermsPage() {
             1. Authorized Access & Account Security
           </h2>
           <p>
-            Access to this portal is restricted exclusively to active teaching staff, department coordinators, and institutional administrators of BGS Public School & PU College, Shidlaghatta. You are responsible for safeguarding your login credentials and ensuring all academic logs submitted under your profile are accurate and timely.
+            Access to this portal is restricted exclusively to active teaching staff, department coordinators, and institutional administrators of BGS PU College Sidlaghatta. You are responsible for safeguarding your login credentials and ensuring all academic logs submitted under your profile are accurate and timely.
           </p>
         </section>
 

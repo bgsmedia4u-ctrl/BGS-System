@@ -13,9 +13,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5000000
       },
       manifest: {
-        name: 'BGS Teachers Portal',
-        short_name: 'BGS Portal',
-        description: 'BGS Public School & PU College Teachers Portal',
+        name: 'BGS PU College Sidlaghatta',
+        short_name: 'BGS PU College Sidlaghatta',
+        description: 'BGS PU College Sidlaghatta — Institutional & Teachers Portal',
         theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',

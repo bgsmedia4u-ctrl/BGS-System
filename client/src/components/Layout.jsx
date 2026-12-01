@@ -142,7 +142,7 @@ export default function Layout({ children }) {
           <div style={{ width: '68px', height: '68px', margin: '0 auto 12px auto', borderRadius: '50%', overflow: 'hidden', background: '#ffffff', border: '2px solid rgba(255, 255, 255, 0.25)', boxShadow: '0 4px 12px rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px' }}>
             <img src="/Logo-removebg-preview.png" alt="BGS Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
-          <div className="sidebar-title">BGS Institutional</div>
+          <div className="sidebar-title">BGS PU College Sidlaghatta</div>
           <div className="sidebar-subtitle">{profile?.role === 'admin' ? 'Admin Portal' : 'Teachers Portal'}</div>
         </div>
 
@@ -327,7 +327,7 @@ export default function Layout({ children }) {
           </div>
           <footer style={{ marginTop: 40, paddingTop: 20, paddingBottom: 16, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, fontSize: '0.86rem', color: 'var(--text-main, #3F2314)' }}>
             <div>
-              <strong>BGS Institutional System</strong> © {new Date().getFullYear()}. All Rights Reserved.
+              <strong>BGS PU College Sidlaghatta</strong> © {new Date().getFullYear()}. All Rights Reserved.
             </div>
             <div>
               Developed by <strong style={{ color: 'var(--text-main)' }}>Mudasir Shariff</strong> • Support: <a href="mailto:shariffmudasirshariff@gmail.com" style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 600 }}>shariffmudasirshariff@gmail.com</a>

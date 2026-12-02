@@ -165,12 +165,21 @@ export async function toggleAttendanceRecord(recordId, currentStatusOrIsAbsent) 
     : normalizeAttendanceStatus(currentStatusOrIsAbsent);
   const nextStatus = getNextAttendanceStatus(currentStatus);
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('attendance_records')
     .update({ status: nextStatus, is_absent: nextStatus === 'Absent' })
     .eq('id', recordId)
     .select('*, attendance_sessions(*)')
     .single();
+
+  if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+    ({ data, error } = await supabase
+      .from('attendance_records')
+      .update({ is_absent: nextStatus === 'Absent' })
+      .eq('id', recordId)
+      .select('*, attendance_sessions(*)')
+      .single());
+  }
 
   if (error) throw error;
   return data;

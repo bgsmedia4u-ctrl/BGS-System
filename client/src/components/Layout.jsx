@@ -34,6 +34,9 @@ import {
 } from 'lucide-react';
 import '../layout.css';
 
+let cachedAnnRows = null;
+let cachedAnnAt = 0;
+
 export default function Layout({ children }) {
   const { user, profile, logout } = useAuth();
   const navigate = useNavigate();
@@ -65,7 +68,7 @@ export default function Layout({ children }) {
 
   useEffect(() => {
     fetchNotifications();
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -135,11 +138,18 @@ export default function Layout({ children }) {
 
   async function fetchNotifications() {
     try {
-      const { data: ann } = await supabase
-        .from('announcements')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(6);
+      const now = Date.now();
+      let ann = cachedAnnRows && now - cachedAnnAt < 60000 ? cachedAnnRows : null;
+      if (!ann) {
+        const { data } = await supabase
+          .from('announcements')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(6);
+        ann = data || [];
+        cachedAnnRows = ann;
+        cachedAnnAt = now;
+      }
 
       const readIds = getReadNotifIds();
       const baseList = (ann && ann.length > 0)

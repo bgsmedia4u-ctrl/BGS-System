@@ -9,6 +9,9 @@ function cspSafeVendorPlugin() {
       if (!id.includes('pdfmake') && !id.includes('decimal.js-light')) {
         return null;
       }
+      if (!code.includes('Function(')) {
+        return null;
+      }
 
       let updated = code
         .replace(/Function\((['"])return this\1\)\(\)/g, 'globalThis')
@@ -63,6 +66,17 @@ export default defineConfig({
     })
   ],
   build: {
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (dep) =>
+            !dep.includes('vendor-recharts') &&
+            !dep.includes('vendor-motion') &&
+            !dep.includes('pdfmake') &&
+            !dep.includes('vfs_fonts') &&
+            !dep.includes('xlsx')
+        )
+    },
     rolldownOptions: {
       output: {
         codeSplitting: {

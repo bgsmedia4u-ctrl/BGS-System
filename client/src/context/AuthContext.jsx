@@ -30,6 +30,13 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const authGenerationRef = useRef(0);
+  const loadedUserIdRef = useRef(null);
+
+  function prefetchAppShell() {
+    if (import.meta.env.MODE === 'test') return;
+    void import('../components/Layout');
+    void import('../pages/DashboardPage');
+  }
 
   useEffect(() => {
     // 1. Check current session on load
@@ -37,9 +44,12 @@ export function AuthProvider({ children }) {
       const authUser = session?.user ?? null;
       setUser(authUser);
       if (authUser) {
+        loadedUserIdRef.current = authUser.id;
+        prefetchAppShell();
         fetchProfile(authUser);
       } else {
         authGenerationRef.current += 1;
+        loadedUserIdRef.current = null;
         setLoading(false);
       }
     });
@@ -48,11 +58,21 @@ export function AuthProvider({ children }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       const authUser = session?.user ?? null;
       setUser(authUser);
-      
+
       if (authUser) {
+        // Avoid duplicate profile fetch when Supabase fires INITIAL_SESSION right after getSession()
+        if (event === 'INITIAL_SESSION' && loadedUserIdRef.current === authUser.id) {
+          return;
+        }
+        if (event === 'TOKEN_REFRESHED' && loadedUserIdRef.current === authUser.id) {
+          return;
+        }
+        loadedUserIdRef.current = authUser.id;
+        prefetchAppShell();
         await fetchProfile(authUser);
       } else {
         authGenerationRef.current += 1;
+        loadedUserIdRef.current = null;
         setProfile(null);
         setLoading(false);
       }

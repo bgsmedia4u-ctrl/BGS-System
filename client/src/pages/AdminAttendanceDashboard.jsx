@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import Layout from '../components/Layout';
 import { 
   Users, UserCheck, Clock, UserX, Search, ArrowLeft
@@ -137,6 +137,7 @@ export default function AdminAttendanceDashboard() {
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <Layout>
     <div className="p-2 md:p-4 max-w-7xl mx-auto space-y-6">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -313,6 +314,7 @@ export default function AdminAttendanceDashboard() {
       </div>
     </div>
     </Layout>
+    </MotionConfig>
   );
 }
 

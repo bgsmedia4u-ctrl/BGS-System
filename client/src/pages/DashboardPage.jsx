@@ -53,7 +53,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchData();
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (profile && !profile.phone && !loading && user?.id) {
@@ -68,61 +68,52 @@ export default function DashboardPage() {
     setLoading(true);
     setLoadError('');
     try {
-      if (user?.id) {
-        try {
-          const [reportsData, weekData] = await Promise.all([
-            getRecentReports(user.id, 10),
-            getReportsForWeek(user.id, new Date()).catch(() => [])
-          ]);
-          setReports(reportsData || []);
-          setThisWeekReports(weekData || []);
-        } catch (e) {
-          console.warn('Could not fetch user reports:', e);
-          setReports([]);
-          setThisWeekReports([]);
-        }
+      const todayIso = formatDateISO(new Date());
+      const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long' });
 
-        try {
-          const tasksData = await getTasks(user.id);
-          setTasks(tasksData || []);
-        } catch (e) {
-          console.warn('Could not fetch tasks:', e);
-          setTasks([]);
-        }
-
-        try {
-          const timetableData = await getTeacherTimetable(user.id);
-          const currentDay = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-          const filtered = (timetableData || []).filter(t => t.day_of_week === currentDay);
-          setTodaySchedule(filtered);
-        } catch (e) {
-          console.warn('Could not fetch timetable:', e);
-          setTodaySchedule([]);
-        }
-
-        try {
-          const todayIso = formatDateISO(new Date());
-          const { data: meetingsData } = await supabase
+      const userQueries = user?.id
+        ? Promise.allSettled([
+          getRecentReports(user.id, 10),
+          getReportsForWeek(user.id, new Date()),
+          getTasks(user.id),
+          getTeacherTimetable(user.id),
+          supabase
             .from('meetings')
             .select('id, title, meeting_date, start_time, location')
             .gte('meeting_date', todayIso)
             .order('meeting_date', { ascending: true })
             .order('start_time', { ascending: true })
-            .limit(1);
-          setNextMeeting(meetingsData?.[0] || null);
-        } catch (e) {
-          console.warn('Could not fetch upcoming meeting:', e);
-          setNextMeeting(null);
-        }
+            .limit(1),
+          profile?.role === 'admin' ? getAllPendingLeaves() : getTeacherLeaves(user.id)
+        ])
+        : Promise.resolve(null);
 
-        try {
-          const leavesData = profile?.role === 'admin' ? await getAllPendingLeaves() : await getTeacherLeaves(user.id);
-          const pendingCount = (leavesData || []).filter(l => l.status === 'pending').length;
-          setPendingLeavesCount(pendingCount);
-        } catch (e) {
-          console.warn('Could not fetch leaves:', e);
-          setPendingLeavesCount(0);
-        }
+      const [userResults, annRes, sylRes] = await Promise.all([
+        userQueries,
+        getRecentAnnouncements(5).catch(e => {
+          console.warn('Could not fetch announcements:', e);
+          return [];
+        }),
+        getOrgWideSyllabusStats().catch(e => {
+          console.warn('Could not fetch syllabus stats:', e);
+          return { percentage: 0 };
+        })
+      ]);
+
+      if (userResults) {
+        const [reportsRes, weekRes, tasksRes, timetableRes, meetingsRes, leavesRes] = userResults;
+        setReports(reportsRes.status === 'fulfilled' ? (reportsRes.value || []) : []);
+        setThisWeekReports(weekRes.status === 'fulfilled' ? (weekRes.value || []) : []);
+        setTasks(tasksRes.status === 'fulfilled' ? (tasksRes.value || []) : []);
+
+        const timetableData = timetableRes.status === 'fulfilled' ? (timetableRes.value || []) : [];
+        setTodaySchedule(timetableData.filter(t => t.day_of_week === currentDay));
+
+        const meetingsData = meetingsRes.status === 'fulfilled' ? meetingsRes.value?.data : null;
+        setNextMeeting(meetingsData?.[0] || null);
+
+        const leavesData = leavesRes.status === 'fulfilled' ? (leavesRes.value || []) : [];
+        setPendingLeavesCount(leavesData.filter(l => l.status === 'pending').length);
       } else {
         setReports([]);
         setTasks([]);
@@ -131,21 +122,8 @@ export default function DashboardPage() {
         setPendingLeavesCount(0);
       }
 
-      try {
-        const annData = await getRecentAnnouncements(5);
-        setAnnouncements(annData || []);
-      } catch (e) {
-        console.warn('Could not fetch announcements:', e);
-        setAnnouncements([]);
-      }
-
-      try {
-        const sylStats = await getOrgWideSyllabusStats();
-        setSyllabusPercent(sylStats?.percentage || 0);
-      } catch (e) {
-        console.warn('Could not fetch syllabus stats:', e);
-        setSyllabusPercent(0);
-      }
+      setAnnouncements(annRes || []);
+      setSyllabusPercent(sylRes?.percentage || 0);
     } catch (err) {
       console.error('Dashboard fetch error:', err);
       setLoadError(err.message || 'Failed to load dashboard summary.');
@@ -332,7 +310,7 @@ export default function DashboardPage() {
 
         {/* Top Widgets Grid */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 24, marginBottom: 32 }}>
-          
+
           {/* Class/Attendance Overview Card */}
           <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
@@ -373,7 +351,7 @@ export default function DashboardPage() {
                 <div style={{ marginTop: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                   <div style={{ fontSize: 13, opacity: 0.9 }}>{completedTasks} of {totalTasks} tasks finished</div>
                   {totalTasks > 0 ? (
-                    <TrendLine color="#fff" width={100} height={40} data={[0, Math.round(taskRate/2), taskRate]} />
+                    <TrendLine color="#fff" width={100} height={40} data={[0, Math.round(taskRate / 2), taskRate]} />
                   ) : (
                     <span style={{ fontSize: 12, opacity: 0.8 }}>No tasks yet</span>
                   )}
@@ -427,7 +405,7 @@ export default function DashboardPage() {
                 <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Daily class records</div>
               </div>
             </Link>
-            
+
             <Link to="/marks" className="card" style={{ textDecoration: 'none', padding: 20, display: 'flex', alignItems: 'center', gap: 16, transition: 'all var(--transition)', border: '1px solid var(--border-color)' }}>
               <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(249, 115, 22, 0.15)', color: '#F97316', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <ClipboardList size={24} />
@@ -550,19 +528,19 @@ export default function DashboardPage() {
               View All
             </Link>
           </div>
-          
+
           {reports.length > 0 ? (
             <div className="report-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {reports.map((report) => {
                 const count = getEntryCount(report);
                 const isSubmitted = report.status === 'submitted';
-                
+
                 return (
                   <Link
                     key={report.id}
                     to={`/report/${report.report_date}`}
-                    style={{ 
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', 
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                       padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)',
                       textDecoration: 'none', background: 'var(--bg-surface)', transition: 'all var(--transition)'
                     }}
@@ -582,12 +560,12 @@ export default function DashboardPage() {
                         </div>
                       </div>
                     </div>
-                    
+
                     <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                       {/* Inline Dot Status */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}>
-                        <span style={{ 
-                          width: 8, height: 8, borderRadius: '50%', 
+                        <span style={{
+                          width: 8, height: 8, borderRadius: '50%',
                           background: isSubmitted ? 'var(--success)' : 'var(--warning)',
                           boxShadow: `0 0 0 2px ${isSubmitted ? 'var(--success-bg)' : 'var(--warning-bg)'}`
                         }} />

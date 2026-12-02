@@ -3,54 +3,75 @@ import { normalizeClassName } from './classService';
 import pu1Syllabus from '../../Syllabus/1styear.json';
 import pu2Syllabus from '../../Syllabus/2ndyear.json';
 
-// ─── 1. MASTER READ-ONLY SYLLABUS LOADER ───
-export async function getMasterChapters(academicYear, streamName, subjectName) {
-  try {
-    const chaptersSet = new Set();
+let cachedDbModulesMap = null;
+let cachedDbModulesAt = 0;
 
-    // Determine which JSON syllabus object(s) to check
-    const checkPu1 = !academicYear || academicYear.includes('1st') || academicYear.includes('I ') || academicYear === '1st Year' || academicYear === '1st PUC';
-    const checkPu2 = !academicYear || academicYear.includes('2nd') || academicYear.includes('II ') || academicYear === '2nd Year' || academicYear === '2nd PUC';
+function collectJsonChapters(academicYear, streamName, subjectName) {
+  const chaptersSet = new Set();
+  const checkPu1 = !academicYear || academicYear.includes('1st') || academicYear.includes('I ') || academicYear === '1st Year' || academicYear === '1st PUC';
+  const checkPu2 = !academicYear || academicYear.includes('2nd') || academicYear.includes('II ') || academicYear === '2nd Year' || academicYear === '2nd PUC';
 
-    const sources = [];
-    if (checkPu1) sources.push(pu1Syllabus);
-    if (checkPu2) sources.push(pu2Syllabus);
-    if (sources.length === 0) sources.push(pu1Syllabus, pu2Syllabus);
+  const sources = [];
+  if (checkPu1) sources.push(pu1Syllabus);
+  if (checkPu2) sources.push(pu2Syllabus);
+  if (sources.length === 0) sources.push(pu1Syllabus, pu2Syllabus);
 
-    for (const data of sources) {
-      if (!data || !data.streams) continue;
-      const matchingStream = data.streams.find(s => 
-        !streamName || s.name.toLowerCase() === streamName.toLowerCase()
-      );
-      
-      const streamsToInspect = matchingStream ? [matchingStream] : data.streams;
-      for (const st of streamsToInspect) {
-        if (!st.subjects) continue;
-        for (const sub of st.subjects) {
-          if (!subjectName || sub.name.toLowerCase() === subjectName.toLowerCase()) {
-            if (Array.isArray(sub.chapters)) {
-              sub.chapters.forEach(ch => chaptersSet.add(ch));
-            }
+  for (const data of sources) {
+    if (!data || !data.streams) continue;
+    const matchingStream = data.streams.find(s =>
+      !streamName || s.name.toLowerCase() === streamName.toLowerCase()
+    );
+
+    const streamsToInspect = matchingStream ? [matchingStream] : data.streams;
+    for (const st of streamsToInspect) {
+      if (!st.subjects) continue;
+      for (const sub of st.subjects) {
+        if (!subjectName || sub.name.toLowerCase() === subjectName.toLowerCase()) {
+          if (Array.isArray(sub.chapters)) {
+            sub.chapters.forEach(ch => chaptersSet.add(ch));
           }
         }
       }
     }
+  }
 
-    // Also fetch any database-added supplementary modules (if created by Admin)
-    try {
-      const { data: dbModules } = await supabase
-        .from('syllabus_modules')
-        .select('chapter_name')
-        .eq('subject', subjectName || '');
-      if (dbModules) {
-        dbModules.forEach(m => {
-          if (m.chapter_name) chaptersSet.add(m.chapter_name);
-        });
-      }
-    } catch (_) {
-      // ignore table errors if empty or unreachable
+  return chaptersSet;
+}
+
+async function getDbModulesBySubjectMap() {
+  const now = Date.now();
+  if (cachedDbModulesMap && now - cachedDbModulesAt < 60000) {
+    return cachedDbModulesMap;
+  }
+
+  const map = new Map();
+  try {
+    const { data: dbModules, error } = await supabase
+      .from('syllabus_modules')
+      .select('subject, chapter_name');
+    if (!error && Array.isArray(dbModules)) {
+      dbModules.forEach(m => {
+        if (!m.chapter_name) return;
+        const key = (m.subject || '').toLowerCase();
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(m.chapter_name);
+      });
+      cachedDbModulesMap = map;
+      cachedDbModulesAt = now;
     }
+  } catch (_) {
+    // ignore table errors if empty or unreachable
+  }
+  return map;
+}
 
+// ─── 1. MASTER READ-ONLY SYLLABUS LOADER ───
+export async function getMasterChapters(academicYear, streamName, subjectName) {
+  try {
+    const chaptersSet = collectJsonChapters(academicYear, streamName, subjectName);
+    const dbMap = await getDbModulesBySubjectMap();
+    const extra = dbMap.get((subjectName || '').toLowerCase()) || [];
+    extra.forEach(ch => chaptersSet.add(ch));
     return Array.from(chaptersSet);
   } catch (err) {
     console.error('Error in getMasterChapters:', err);
@@ -406,33 +427,33 @@ export async function saveChapterProgressRecord(assignment, chapterName, status,
 // ─── 4. PRINCIPAL & ADMIN CONSOLIDATED MONITORING DASHBOARD ───
 export async function getConsolidatedPrincipalProgress() {
   try {
-    // Fetch all active assignments across the institution
-    const { data: assignments, error: assignErr } = await supabase
-      .from('teacher_subject_assignments')
-      .select('*');
-    if (assignErr) throw assignErr;
+    // Fetch assignments, staff profiles, progress rows, and supplementary modules in parallel
+    const [assignRes, profilesRes, progressRes, dbMap] = await Promise.all([
+      supabase.from('teacher_subject_assignments').select('*'),
+      supabase.from('profiles').select('id, name, subject'),
+      supabase.from('teacher_syllabus_progress').select('teacher_id, academic_year, stream, class_name, subject, chapter_name, status, completion_percentage'),
+      getDbModulesBySubjectMap()
+    ]);
 
+    if (assignRes.error) throw assignRes.error;
+    const assignments = assignRes.data;
     if (!assignments || assignments.length === 0) return [];
 
-    // Fetch all staff profiles
-    const { data: profiles } = await supabase
-      .from('profiles')
-      .select('id, name, subject');
     const profileMap = {};
-    if (profiles) {
-      profiles.forEach(p => {
+    if (profilesRes.data) {
+      profilesRes.data.forEach(p => {
         profileMap[p.id] = p.name || 'Staff Member';
       });
     }
 
-    // Fetch all progress entries
-    const { data: allProgress } = await supabase
-      .from('teacher_syllabus_progress')
-      .select('teacher_id, academic_year, stream, class_name, subject, chapter_name, status, completion_percentage');
+    const allProgress = progressRes.data || [];
 
-    // Build consolidated summary rows
-    const consolidated = await Promise.all(assignments.map(async (assign) => {
-      const masterChapters = await getMasterChapters(assign.academic_year, assign.stream, assign.subject);
+    // Build consolidated summary rows synchronously in-memory (no N+1 queries)
+    const consolidated = assignments.map((assign) => {
+      const chaptersSet = collectJsonChapters(assign.academic_year, assign.stream, assign.subject);
+      const extra = dbMap.get((assign.subject || '').toLowerCase()) || [];
+      extra.forEach(ch => chaptersSet.add(ch));
+      const masterChapters = Array.from(chaptersSet);
       const totalChapters = masterChapters.length || 0;
 
       const teacherProgress = (allProgress || []).filter(p => 
@@ -482,7 +503,7 @@ export async function getConsolidatedPrincipalProgress() {
         raw_progress: teacherProgress,
         master_chapters: masterChapters
       };
-    }));
+    });
 
     return consolidated;
   } catch (err) {

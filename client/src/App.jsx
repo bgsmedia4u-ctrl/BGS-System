@@ -1,6 +1,5 @@
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute, AdminRoute, OfficeRoute } from './components/ProtectedRoute';
@@ -74,7 +73,6 @@ function App() {
           <div style={{ color: 'var(--text-muted)', fontWeight: 500 }}>Loading modules...</div>
         </div>
       }>
-        <MotionConfig reducedMotion="user">
         <Routes>
           {/* Public Routes */}
           <Route path="/login" element={<LoginPage />} />
@@ -122,7 +120,6 @@ function App() {
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
-        </MotionConfig>
       </Suspense>
     </AuthProvider>
   );

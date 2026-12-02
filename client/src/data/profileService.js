@@ -40,48 +40,66 @@ function normalizeProfile(personOrProfile) {
   };
 }
 
+let cachedInstitutionId = null;
+
+async function getDefaultInstitutionId() {
+  if (cachedInstitutionId) return cachedInstitutionId;
+  try {
+    const { data: inst } = await supabase.from('institutions').select('id').limit(1).maybeSingle();
+    if (inst?.id) {
+      cachedInstitutionId = inst.id;
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+  return cachedInstitutionId;
+}
+
 /**
- * Fetches profile by Auth user ID.
+ * Fetches profile by Auth user ID (runs persons+employees and profiles lookups in parallel).
  */
 export async function getProfileByUserId(userId) {
-  try {
-    // Try target model: persons -> employees
-    const { data: personData, error: personError } = await supabase
+  const [personResult, profileResult] = await Promise.allSettled([
+    supabase
       .from('persons')
       .select('*, employees(*)')
       .eq('user_id', userId)
-      .maybeSingle();
+      .maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle(),
+  ]);
 
+  if (personResult.status === 'fulfilled') {
+    const { data: personData, error: personError } = personResult.value;
     const hasLinkedEmployee = personData && (
-      Array.isArray(personData.employees) 
-        ? personData.employees.length > 0 
+      Array.isArray(personData.employees)
+        ? personData.employees.length > 0
         : Boolean(personData.employees)
     );
 
     if (!personError && hasLinkedEmployee) {
       const prof = normalizeProfile(personData);
       if (prof && !prof.institution_id) {
-        const { data: inst } = await supabase.from('institutions').select('id').limit(1).maybeSingle();
-        if (inst) prof.institution_id = inst.id;
+        prof.institution_id = await getDefaultInstitutionId();
       }
       return prof;
     }
-  } catch (err) {
-    console.warn('persons query failed, falling back to profiles:', err);
+  } else {
+    console.warn('persons query failed, falling back to profiles:', personResult.reason);
   }
 
-  // Fallback to legacy profiles table
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .maybeSingle();
+  if (profileResult.status === 'rejected') {
+    throw profileResult.reason;
+  }
 
+  const { data, error } = profileResult.value;
   if (error) throw error;
   const prof = normalizeProfile(data);
   if (prof && !prof.institution_id) {
-    const { data: inst } = await supabase.from('institutions').select('id').limit(1).maybeSingle();
-    if (inst) prof.institution_id = inst.id;
+    prof.institution_id = await getDefaultInstitutionId();
   }
   return prof;
 }

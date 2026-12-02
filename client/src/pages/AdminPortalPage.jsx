@@ -5,7 +5,7 @@ import { triggerAbsentStudentSms, notifyMeetingAttendees } from '../data/notific
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
-import { Spinner } from '../components/StateViews';
+import { Spinner, ErrorBanner } from '../components/StateViews';
 import { Modal } from '../components/Modal';
 import { pdfService } from '../api/pdfService';
 import toast from 'react-hot-toast';
@@ -157,6 +157,7 @@ export default function AdminPortalPage() {
   const [teachers, setTeachers] = useState([]);
   const [dayReports, setDayReports] = useState([]);
   const [monitorLoading, setMonitorLoading] = useState(true);
+  const [monitorError, setMonitorError] = useState('');
   const [selectedDate, setSelectedDate] = useState(formatDateISO(getWeekStart()));
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -224,17 +225,31 @@ export default function AdminPortalPage() {
     if (activeTab === 'tests' && adminTests.length === 0) fetchAdminTests();
   }, [activeTab]);
 
-  async function fetchMonitor(date) {
+  async function fetchMonitor(weekMonday) {
     setMonitorLoading(true);
+    setMonitorError('');
     try {
+      const startIso = formatDateISO(getWeekStart(weekMonday));
+      const endObj = new Date(startIso);
+      endObj.setDate(endObj.getDate() + 5);
+      const endIso = formatDateISO(endObj);
+
       const [t, { data: r, error: rE }] = await Promise.all([
         getAllTeachers(),
-        supabase.from('weekly_reports').select('*').eq('report_date', date),
+        supabase
+          .from('weekly_reports')
+          .select('*')
+          .gte('report_date', startIso)
+          .lte('report_date', endIso),
       ]);
       if (rE) throw rE;
       setTeachers(t || []);
       setDayReports(r || []);
-    } catch (e) { toast.error('Failed to load monitor data'); }
+    } catch (e) {
+      const msg = e?.message || 'Failed to load monitor data';
+      setMonitorError(msg);
+      toast.error(msg);
+    }
     finally { setMonitorLoading(false); }
   }
 
@@ -247,7 +262,7 @@ export default function AdminPortalPage() {
         .order('report_date', { ascending: false });
       if (error) throw error;
       setAllReports(data || []);
-    } catch (e) { toast.error('Failed to load reports'); }
+    } catch (e) { toast.error(e?.message || 'Failed to load reports'); }
     finally { setAllLoading(false); }
   }
 
@@ -256,7 +271,7 @@ export default function AdminPortalPage() {
     try {
       const data = await getTeachersWithReports();
       setProfilesData(data || []);
-    } catch (e) { toast.error('Failed to load teacher profiles'); }
+    } catch (e) { toast.error(e?.message || 'Failed to load teacher profiles'); }
     finally { setProfilesLoading(false); }
   }
 
@@ -269,7 +284,7 @@ export default function AdminPortalPage() {
         .order('created_at', { ascending: false });
       if (error) throw error;
       setAnnouncements(data || []);
-    } catch (e) { toast.error('Failed to load announcements'); }
+    } catch (e) { toast.error(e?.message || 'Failed to load announcements'); }
     finally { setAnnLoading(false); }
   }
 
@@ -301,9 +316,9 @@ export default function AdminPortalPage() {
 
   async function openEditMeetingModal(m) {
     setEditingMeeting(m);
-    setMeetTitle(m.title); setMeetDesc(m.description || ''); setMeetDate(m.meeting_date);
-    setMeetStart(m.start_time.substring(0,5)); setMeetEnd(m.end_time.substring(0,5));
-    setMeetLoc(m.location || ''); setMeetAudience(m.audience_type); setMeetDept(m.department || '');
+    setMeetTitle(m.title || ''); setMeetDesc(m.description || ''); setMeetDate(m.meeting_date || '');
+    setMeetStart((m.start_time || '').substring(0, 5)); setMeetEnd((m.end_time || '').substring(0, 5));
+    setMeetLoc(m.location || ''); setMeetAudience(m.audience_type || 'all_staff'); setMeetDept(m.department || '');
     if (m.audience_type === 'individual') {
       const { data } = await supabase.from('meeting_attendees').select('teacher_id').eq('meeting_id', m.id);
       setMeetAttendees(data ? data.map(d => d.teacher_id) : []);
@@ -438,14 +453,21 @@ export default function AdminPortalPage() {
   async function fetchAttendanceSessions() {
     setAttLoading(true);
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('attendance_sessions')
         .select('*, attendance_records(id, student_id, status, is_absent, source)')
         .order('date', { ascending: false })
         .limit(100);
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        ({ data, error } = await supabase
+          .from('attendance_sessions')
+          .select('*, attendance_records(id, student_id, is_absent)')
+          .order('date', { ascending: false })
+          .limit(100));
+      }
       if (error) throw error;
       setAttSessions(data || []);
-    } catch (e) { toast.error('Failed to load attendance data'); }
+    } catch (e) { toast.error(e?.message || 'Failed to load attendance data'); }
     finally { setAttLoading(false); }
   }
 
@@ -492,9 +514,11 @@ export default function AdminPortalPage() {
     toast.success('Generating PDF...');
   }
 
-  // Computed
+  // Computed — aggregate Mon-Sat daily reports into one weekly status per teacher
+  const weeklyMonitorReports = groupReportsByTeacherAndWeek(dayReports);
   const teacherStatuses = teachers.map(t => ({
-    ...t, report: dayReports.find(r => r.user_id === t.id) || null,
+    ...t,
+    report: weeklyMonitorReports.find(r => r.user_id === t.id) || null,
   }));
   const filteredMonitor = teacherStatuses.filter(t =>
     (t.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -607,9 +631,11 @@ export default function AdminPortalPage() {
                 <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--bg-primary)' }}>
                   {teachers.length > 0 ? Math.round((submitted / teachers.length) * 100) : 0}%
                 </div>
-                <div style={{ fontSize: 12, color: 'rgba(253,248,240,0.6)', marginTop: 4, fontWeight: 600 }}><TrendingUp size={14} style={{marginRight:4}} /> Completion Rate</div>
+                <div style={{ fontSize: 12, color: 'rgba(253,248,240,0.85)', marginTop: 4, fontWeight: 600 }}><TrendingUp size={14} style={{marginRight:4}} /> Completion Rate</div>
               </div>
             </div>
+
+            <ErrorBanner message={monitorError} onRetry={() => fetchMonitor(selectedDate)} />
 
             {/* Table */}
             <div className="card">
@@ -647,7 +673,7 @@ export default function AdminPortalPage() {
                           <td style={s.td}>
                             {t.phone
                               ? <span style={{ fontSize: 13, color: 'var(--text-muted)' }}><Phone size={14} style={{marginRight:4}} /> {t.phone}</span>
-                              : <span style={{ fontSize: 12, color: 'var(--bg-card-hover)' }}>—</span>}
+                              : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>}
                           </td>
                           <td style={s.td}>
                             <span style={{ color: 'var(--navy-600)', fontWeight: 600, fontSize: 13 }}>{t.report?.subject || '—'}</span>
@@ -658,7 +684,11 @@ export default function AdminPortalPage() {
                             {t.report?.status === 'submitted' && <span style={s.badge('submitted')}><><CheckCircle size={14} /> Submitted</></span>}
                           </td>
                           <td style={{ ...s.td, maxWidth: 240, color: 'var(--text-muted)', fontSize: 13 }}>
-                            {t.report?.topics_covered ? formatTopics(t.report.topics_covered).substring(0, 55) + '...' : '—'}
+                            {(() => {
+                              const topicsText = t.report?.topics_covered ? formatTopics(t.report.topics_covered) : '';
+                              if (!topicsText) return '—';
+                              return topicsText.length > 55 ? `${topicsText.slice(0, 55)}...` : topicsText;
+                            })()}
                           </td>
                         </tr>
                       ))}
@@ -929,7 +959,7 @@ export default function AdminPortalPage() {
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)', marginBottom: 4 }}>{a.title}</div>
                       {a.body && <div style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{a.body}</div>}
-                      <div style={{ fontSize: 12, color: 'var(--border)', marginTop: 10 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
                         Posted by {a.posted_by} · {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </div>
@@ -971,12 +1001,12 @@ export default function AdminPortalPage() {
                           {m.status === 'cancelled' && <span style={s.badge('missing')}>Cancelled</span>}
                         </div>
                         <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
-                          <Calendar size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> {m.meeting_date} · {m.start_time.substring(0,5)} - {m.end_time.substring(0,5)}
+                          <Calendar size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> {m.meeting_date} · {(m.start_time || '').substring(0, 5)} - {(m.end_time || '').substring(0, 5)}
                         </div>
                         <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
                           <Video size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> {m.location || 'No location set'}
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--border)' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           Target: {m.audience_type === 'all_staff' ? 'All Staff' : m.audience_type === 'department' ? `Dept: ${m.department}` : 'Individuals'}
                         </div>
                       </div>
@@ -1234,9 +1264,9 @@ export default function AdminPortalPage() {
                             {(t.subjects || []).map((sub, i) => (
                               <span key={i} style={{
                                 display: 'inline-block', padding: '2px 8px', borderRadius: 6,
-                                background: `${'var(--navy-700)'}10`, color: 'var(--navy-700)',
+                                background: 'var(--bg-surface-hover)', color: 'var(--navy-700)',
                                 fontSize: 12, fontWeight: 500, marginRight: 6, marginBottom: 4,
-                                border: `1px solid ${'var(--navy-300)'}30`,
+                                border: '1px solid var(--border)',
                               }}>
                                 {sub.name} ({sub.maxMarks})
                               </span>

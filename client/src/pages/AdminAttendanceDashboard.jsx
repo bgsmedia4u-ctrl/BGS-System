@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import Layout from '../components/Layout';
+import { ErrorBanner } from '../components/StateViews';
 import { 
   Users, UserCheck, Clock, UserX, Search, ArrowLeft
 } from 'lucide-react';
@@ -19,6 +20,7 @@ export default function AdminAttendanceDashboard() {
   const [records, setRecords] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   
   // Filters
   const [dateFilter, setDateFilter] = useState(format(new Date(), 'yyyy-MM-dd'));
@@ -30,19 +32,23 @@ export default function AdminAttendanceDashboard() {
     fetchData();
   }, []);
 
-  async function fetchData() {
+  async function fetchData(targetDate = dateFilter) {
     setLoading(true);
+    setLoadError('');
     try {
-      // Fetch last 7 days of records for charts, and all for table (ideally paginated, but fetching recent)
-      const startDate = format(subDays(new Date(), 7), 'yyyy-MM-dd');
-      const data = await getBiometricRecords(startDate);
-      setRecords(data);
-      
-      const hist = await getBiometricHistory();
-      setHistory(hist.slice(0, 5)); // Last 5 uploads
+      const sevenDaysAgo = format(subDays(new Date(), 7), 'yyyy-MM-dd');
+      const startDate = targetDate && targetDate < sevenDaysAgo ? targetDate : sevenDaysAgo;
+      const [data, hist] = await Promise.all([
+        getBiometricRecords(startDate),
+        getBiometricHistory()
+      ]);
+      setRecords(data || []);
+      setHistory((hist || []).slice(0, 5)); // Last 5 uploads
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load biometric data');
+      const msg = err?.message || 'Failed to load biometric data';
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -154,6 +160,8 @@ export default function AdminAttendanceDashboard() {
         </div>
       </div>
 
+      <ErrorBanner message={loadError} onRetry={() => fetchData(dateFilter)} />
+
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <MetricCard title="Total Tracked Today" value={metrics.total} icon={<Users size={24} />} color="text-blue-500" bg="bg-blue-500/10" onClick={() => handleCardClick('All')} />
@@ -234,7 +242,13 @@ export default function AdminAttendanceDashboard() {
             <input 
               type="date"
               value={dateFilter}
-              onChange={e => setDateFilter(e.target.value)}
+              onChange={e => {
+                const nextDate = e.target.value;
+                setDateFilter(nextDate);
+                if (nextDate && !records.some(r => r.date === nextDate) && nextDate < format(subDays(new Date(), 7), 'yyyy-MM-dd')) {
+                  fetchData(nextDate);
+                }
+              }}
               className="px-4 py-2 bg-[var(--bg-surface-hover)] border border-[var(--border)] rounded-lg text-sm text-[var(--text-main)] focus:border-[var(--maroon-900)] outline-none"
             />
             

@@ -55,7 +55,16 @@ export async function getBiometricRecords(startDate = null, endDate = null) {
   if (startDate) query = query.gte('date', startDate);
   if (endDate) query = query.lte('date', endDate);
   
-  const { data, error } = await query;
+  let { data, error } = await query;
+  if (error && (error.code === 'PGRST200' || String(error.message || '').includes('relationship'))) {
+    let fallbackQuery = supabase
+      .from('biometric_attendance_records')
+      .select('*')
+      .order('date', { ascending: false });
+    if (startDate) fallbackQuery = fallbackQuery.gte('date', startDate);
+    if (endDate) fallbackQuery = fallbackQuery.lte('date', endDate);
+    ({ data, error } = await fallbackQuery);
+  }
   if (error) throw error;
   return data || [];
 }

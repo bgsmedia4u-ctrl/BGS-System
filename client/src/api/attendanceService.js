@@ -83,9 +83,15 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
       .insert(insertPayload)
       .select()
       .single();
-      
-    if (sessionErr) throw sessionErr;
-    session = newSession;
+
+    if (sessionErr) {
+      if (sessionErr.code === '23505') {
+        session = await getAttendanceSession(stream, year, canonicalClass, date, effectiveAyId);
+      }
+      if (!session) throw sessionErr;
+    } else {
+      session = newSession;
+    }
   } else {
     // Touch session updated_at
     try {

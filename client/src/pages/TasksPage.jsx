@@ -150,7 +150,7 @@ export default function TasksPage({ isAdmin: isAdminProp }) {
       toast.success('Remarks updated');
     } catch (err) {
       console.error(err);
-      toast.error('Failed to save remarks');
+      toast.error(err?.message || 'Failed to save remarks');
     }
   }
 

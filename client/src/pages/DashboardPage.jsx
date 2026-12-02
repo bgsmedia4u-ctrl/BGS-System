@@ -162,7 +162,7 @@ export default function DashboardPage() {
       setShowPhoneModal(false);
       toast.success('Phone number saved!');
     } catch (err) {
-      toast.error('Failed to save phone number');
+      toast.error(err?.message || 'Failed to save phone number');
     }
   }
 

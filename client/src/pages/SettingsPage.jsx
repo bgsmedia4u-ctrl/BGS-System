@@ -113,64 +113,74 @@ export default function SettingsPage() {
         }).catch(err => console.warn('Auth meta update notice:', err.message));
       }
 
-      // 2. Update or insert into supabase profiles table (upsert avoids missing profile FK errors)
+      // 2. Ensure profile exists and update valid profile/person/employee fields
+      const departmentVal = subject.includes('Administration') ? 'Administration' : subject;
       const updateData = {
         name: displayName.trim(),
         subject: subject,
-        stream: stream,
-        academic_year: academicYear,
-        assigned_classes: selectedClasses.join(', ')
+        department: departmentVal
       };
 
-      // Also update department if subject is administrative
-      if (subject.includes('Administration')) {
-        updateData.department = 'Administration';
-      } else {
-        updateData.department = subject;
+      const { error: profileUpdateErr } = await supabase
+        .from('profiles')
+        .update(updateData)
+        .eq('id', user.id);
+
+      if (profileUpdateErr) {
+        if (profileUpdateErr.code === 'PGRST116') {
+          await supabase.rpc('ensure_teacher_profile');
+        } else {
+          throw profileUpdateErr;
+        }
       }
 
-      const profilePayload = {
-        id: user.id,
-        email: user?.email || profile?.email || undefined,
-        role: profile?.role || 'teacher',
-        ...updateData
-      };
+      // Keep persons/employees in sync cleanly
+      const { data: personRow } = await supabase
+        .from('persons')
+        .update({ first_name: displayName.trim() })
+        .eq('user_id', user.id)
+        .select('id')
+        .maybeSingle();
 
-      const { error } = await supabase
-        .from('profiles')
-        .upsert(profilePayload, { onConflict: 'id' });
-
-      if (error && error.code !== 'PGRST116') {
-        console.warn('Profile DB upsert:', error.message);
+      if (personRow?.id) {
+        await supabase
+          .from('employees')
+          .update({ subject, department: departmentVal })
+          .eq('person_id', personRow.id);
       }
 
       // 3. Sync directly to teacher_subject_assignments table so it immediately reflects on Syllabus Tracker!
       if (user?.id) {
-        try {
-          await supabase.from('teacher_subject_assignments').delete().eq('teacher_id', user.id);
-          const assignmentRows = [];
-          selectedClasses.forEach(clsName => {
-            // Automatically determine if the batch belongs to 1st year or 2nd year
-            let derivedYear = academicYear === 'Both 1st & 2nd PUC' ? '1st PUC' : academicYear;
-            const lowerCls = clsName.toLowerCase();
-            if (lowerCls.startsWith('1st') || lowerCls.includes('1st') || lowerCls.includes('pu 1')) {
-              derivedYear = '1st PUC';
-            } else if (lowerCls.startsWith('2nd') || lowerCls.includes('2nd') || lowerCls.includes('pu 2')) {
-              derivedYear = '2nd PUC';
-            }
-            assignmentRows.push({
-              teacher_id: user.id,
-              academic_year: derivedYear,
-              stream: stream,
-              class_name: clsName,
-              subject: subject
-            });
-          });
-          if (assignmentRows.length > 0) {
-            await supabase.from('teacher_subject_assignments').insert(assignmentRows);
+        const { error: delAssignErr } = await supabase
+          .from('teacher_subject_assignments')
+          .delete()
+          .eq('teacher_id', user.id);
+        if (delAssignErr) throw delAssignErr;
+
+        const assignmentRows = [];
+        selectedClasses.forEach(clsName => {
+          const canonicalClass = normalizeClassName(clsName) || clsName;
+          // Automatically determine if the batch belongs to 1st year or 2nd year
+          let derivedYear = academicYear === 'Both 1st & 2nd PUC' ? '1st PUC' : academicYear;
+          const lowerCls = clsName.toLowerCase();
+          if (lowerCls.startsWith('1st') || lowerCls.includes('1st') || lowerCls.includes('pu 1')) {
+            derivedYear = '1st PUC';
+          } else if (lowerCls.startsWith('2nd') || lowerCls.includes('2nd') || lowerCls.includes('pu 2')) {
+            derivedYear = '2nd PUC';
           }
-        } catch (syncErr) {
-          console.warn('Error syncing syllabus assignments:', syncErr);
+          assignmentRows.push({
+            teacher_id: user.id,
+            academic_year: derivedYear,
+            stream: stream,
+            class_name: canonicalClass,
+            subject: subject
+          });
+        });
+        if (assignmentRows.length > 0) {
+          const { error: insertAssignErr } = await supabase
+            .from('teacher_subject_assignments')
+            .insert(assignmentRows);
+          if (insertAssignErr) throw insertAssignErr;
         }
       }
 

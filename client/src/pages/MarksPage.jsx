@@ -502,11 +502,14 @@ function EnterMarksView({ tests, students }) {
 
     setSaving(true);
     try {
-      const entriesToSave = students.map(st => ({
-        student_id: st.id,
-        is_absent: markData[st.id].is_absent,
-        marks: markData[st.id].is_absent ? {} : markData[st.id].marks // clear marks if absent
-      }));
+      const entriesToSave = students.map(st => {
+        const entry = markData[st.id] || { is_absent: false, marks: {} };
+        return {
+          student_id: st.id,
+          is_absent: Boolean(entry.is_absent),
+          marks: entry.is_absent ? {} : (entry.marks || {}) // clear marks if absent
+        };
+      });
 
       await saveMarkEntries(selectedTestId, entriesToSave);
       setIsDirty(false);
@@ -517,7 +520,7 @@ function EnterMarksView({ tests, students }) {
       } catch { }
       toast.success('Marks saved successfully!');
     } catch (err) {
-      toast.error('Failed to save marks.');
+      toast.error(err?.message || 'Failed to save marks.');
     } finally {
       setSaving(false);
     }

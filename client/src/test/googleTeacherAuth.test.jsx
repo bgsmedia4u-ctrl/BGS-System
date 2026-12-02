@@ -1,26 +1,47 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '../context/AuthContext';
+import { saveReport } from '../api/reportService';
 
 const mockState = vi.hoisted(() => ({
   sessionUser: null,
   rpcResult: { data: null, error: null },
   rpcCalls: [],
   signInWithOAuthCalls: [],
+  reportUpsertResults: [],
+  reportUpsertCalls: [],
 }));
 
 vi.mock('../api/supabase', () => ({
   supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: () => Promise.resolve({ data: null, error: null }),
+    from: (table) => {
+      if (table === 'weekly_reports') {
+        return {
+          upsert: (payload, opts) => {
+            mockState.reportUpsertCalls.push({ payload, opts });
+            const nextResult = mockState.reportUpsertResults.shift() || { data: { id: 'rep-1' }, error: null };
+            return {
+              select: () => ({
+                single: () => Promise.resolve(nextResult),
+              }),
+            };
+          },
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: null, error: null }),
+          }),
+          order: () => ({
+            order: () => Promise.resolve({ data: [], error: null }),
+          }),
+          limit: () => ({
+            maybeSingle: () => Promise.resolve({ data: null, error: null }),
+          }),
         }),
-        limit: () => ({
-          maybeSingle: () => Promise.resolve({ data: null, error: null }),
-        }),
-      }),
-    }),
+      };
+    },
     rpc: (fnName, params) => {
       mockState.rpcCalls.push({ fnName, params });
       return Promise.resolve(mockState.rpcResult);
@@ -57,6 +78,8 @@ describe('Google OAuth teacher provisioning', () => {
     mockState.rpcResult = { data: null, error: null };
     mockState.rpcCalls = [];
     mockState.signInWithOAuthCalls = [];
+    mockState.reportUpsertResults = [];
+    mockState.reportUpsertCalls = [];
   });
 
   it('calls ensure_teacher_profile RPC and sets approved teacher role when DB profile is initially absent', async () => {
@@ -105,5 +128,24 @@ describe('Google OAuth teacher provisioning', () => {
     await waitFor(() => {
       expect(getByTestId('probe').textContent).toBe('teacher:approved:Fallback Teacher');
     });
+  });
+
+  it('saveReport uses upsert on user_id,report_date and auto-provisions profile on 23503 FK error', async () => {
+    mockState.reportUpsertResults = [
+      { data: null, error: { code: '23503', message: 'violates foreign key constraint' } },
+      { data: { id: 'report-123' }, error: null },
+    ];
+
+    const saved = await saveReport({
+      user_id: 'google-user-3',
+      report_date: '2026-12-02',
+      subject: 'Physics',
+      status: 'submitted',
+    });
+
+    expect(saved).toEqual({ id: 'report-123' });
+    expect(mockState.rpcCalls.some((c) => c.fnName === 'ensure_teacher_profile')).toBe(true);
+    expect(mockState.reportUpsertCalls).toHaveLength(2);
+    expect(mockState.reportUpsertCalls[0].opts).toEqual({ onConflict: 'user_id,report_date' });
   });
 });

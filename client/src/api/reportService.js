@@ -93,11 +93,27 @@ export async function saveReport(payload, reportId = null) {
   } else {
     const effectiveAyId = enrichedPayload.academic_year_id || (await getCurrentAcademicYearId());
     const insertPayload = effectiveAyId ? { ...enrichedPayload, academic_year_id: effectiveAyId } : enrichedPayload;
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('weekly_reports')
-      .insert(insertPayload)
+      .upsert(insertPayload, { onConflict: 'user_id,report_date' })
       .select('id')
       .single();
+
+    if (error && (error.code === '23503' || error.code === '42501')) {
+      try {
+        await supabase.rpc('ensure_teacher_profile');
+        const retry = await supabase
+          .from('weekly_reports')
+          .upsert(insertPayload, { onConflict: 'user_id,report_date' })
+          .select('id')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      } catch {
+        // Preserve original Supabase error below
+      }
+    }
+
     if (error) throw error;
     return data;
   }

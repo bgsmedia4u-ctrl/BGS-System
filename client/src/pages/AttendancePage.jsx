@@ -225,7 +225,7 @@ export default function AttendancePage() {
           console.error(qErr);
         }
       }
-      toast.error('Failed to save attendance.');
+      toast.error(err?.message || 'Failed to save attendance.');
     } finally {
       setSaving(false);
     }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { saveReport } from '../api/reportService';
+import { ErrorBanner } from '../components/StateViews';
 
 const mockState = vi.hoisted(() => ({
   sessionUser: null,
@@ -147,5 +148,14 @@ describe('Google OAuth teacher provisioning', () => {
     expect(mockState.rpcCalls.some((c) => c.fnName === 'ensure_teacher_profile')).toBe(true);
     expect(mockState.reportUpsertCalls).toHaveLength(2);
     expect(mockState.reportUpsertCalls[0].opts).toEqual({ onConflict: 'user_id,report_date' });
+  });
+
+  it('ErrorBanner renders nothing when message is empty and renders alert when message is present', () => {
+    const empty = render(<ErrorBanner message="" onRetry={vi.fn()} />);
+    expect(empty.container.firstChild).toBeNull();
+
+    const active = render(<ErrorBanner message="Network error" onRetry={vi.fn()} />);
+    expect(active.container.textContent).toContain('Network error');
+    expect(active.container.textContent).toContain('Retry');
   });
 });

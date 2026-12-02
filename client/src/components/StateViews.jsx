@@ -60,6 +60,7 @@ export function EmptyState({ title = 'No records found', description = '', actio
 }
 
 export function ErrorBanner({ message = 'Something went wrong while loading data.', onRetry }) {
+  if (!message) return null;
   return (
     <div
       role="alert"

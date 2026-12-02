@@ -96,10 +96,12 @@ ALTER TABLE public.students ADD COLUMN IF NOT EXISTS academic_year_id UUID REFER
 ALTER TABLE public.tests ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
 ALTER TABLE public.attendance_sessions ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
 ALTER TABLE public.weekly_reports ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
-ALTER TABLE public.syllabus_progress ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
 
 DO $$
 BEGIN
+    IF to_regclass('public.syllabus_progress') IS NOT NULL THEN
+        ALTER TABLE public.syllabus_progress ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
+    END IF;
     IF to_regclass('public.teacher_syllabus_progress') IS NOT NULL THEN
         ALTER TABLE public.teacher_syllabus_progress ADD COLUMN IF NOT EXISTS academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT;
     END IF;
@@ -121,13 +123,57 @@ CREATE TABLE IF NOT EXISTS public.student_enrollments (
     UNIQUE (student_id, academic_year_id)
 );
 
--- Ensure required columns exist if an older unactivated v6 student_enrollments existed
+-- Ensure required columns & constraints exist if an older unactivated v6 student_enrollments existed
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS stream TEXT;
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS year TEXT;
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS class TEXT;
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL;
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Active';
 ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS promoted_from_enrollment_id UUID REFERENCES public.student_enrollments(id) ON DELETE SET NULL;
+ALTER TABLE public.student_enrollments ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'student_enrollments' AND column_name = 'section_id'
+    ) THEN
+        ALTER TABLE public.student_enrollments ALTER COLUMN section_id DROP NOT NULL;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'student_enrollments' AND column_name = 'institution_id'
+    ) THEN
+        ALTER TABLE public.student_enrollments ALTER COLUMN institution_id DROP NOT NULL;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'student_enrollments'
+          AND column_name = 'roll_number'
+          AND data_type = 'text'
+    ) THEN
+        ALTER TABLE public.student_enrollments DROP CONSTRAINT IF EXISTS student_enrollments_academic_year_id_section_id_roll_number_key;
+        ALTER TABLE public.student_enrollments
+            ALTER COLUMN roll_number TYPE INT
+            USING NULLIF(regexp_replace(roll_number, '[^0-9]', '', 'g'), '')::INT;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.student_enrollments'::regclass
+          AND contype IN ('u', 'p')
+          AND (
+            conname = 'student_enrollments_student_id_academic_year_id_key'
+            OR pg_get_constraintdef(oid) LIKE '%(student_id, academic_year_id)%'
+          )
+    ) THEN
+        ALTER TABLE public.student_enrollments
+            ADD CONSTRAINT student_enrollments_student_id_academic_year_id_key UNIQUE (student_id, academic_year_id);
+    END IF;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_student_enrollments_year_batch_roll
     ON public.student_enrollments (academic_year_id, stream, year, class, roll_number)
@@ -157,7 +203,10 @@ BEGIN
     UPDATE public.tests SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
     UPDATE public.attendance_sessions SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
     UPDATE public.weekly_reports SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
-    UPDATE public.syllabus_progress SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
+
+    IF to_regclass('public.syllabus_progress') IS NOT NULL THEN
+        UPDATE public.syllabus_progress SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
+    END IF;
 
     IF to_regclass('public.teacher_syllabus_progress') IS NOT NULL THEN
         UPDATE public.teacher_syllabus_progress SET academic_year_id = curr_ay_id WHERE academic_year_id IS NULL;
@@ -274,10 +323,15 @@ CREATE TRIGGER trg_weekly_reports_default_ay
     BEFORE INSERT ON public.weekly_reports
     FOR EACH ROW EXECUTE FUNCTION public.set_default_academic_year_id();
 
-DROP TRIGGER IF EXISTS trg_syllabus_progress_default_ay ON public.syllabus_progress;
-CREATE TRIGGER trg_syllabus_progress_default_ay
-    BEFORE INSERT ON public.syllabus_progress
-    FOR EACH ROW EXECUTE FUNCTION public.set_default_academic_year_id();
+DO $$
+BEGIN
+    IF to_regclass('public.syllabus_progress') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS trg_syllabus_progress_default_ay ON public.syllabus_progress;
+        CREATE TRIGGER trg_syllabus_progress_default_ay
+            BEFORE INSERT ON public.syllabus_progress
+            FOR EACH ROW EXECUTE FUNCTION public.set_default_academic_year_id();
+    END IF;
+END $$;
 
 -- Performance indexes for academic year filtering
 CREATE INDEX IF NOT EXISTS idx_students_academic_year ON public.students(academic_year_id);

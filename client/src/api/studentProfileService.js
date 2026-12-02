@@ -124,7 +124,7 @@ export async function getStudentTestReport(studentId, stream, year, cls, academi
     if (
       me.tests &&
       !allTests.some(t => t.id === me.test_id) &&
-      (!academicYearId || academicYearId === 'ALL' || me.tests.academic_year_id === academicYearId)
+      (!academicYearId || academicYearId === 'ALL' || !me.tests.academic_year_id || me.tests.academic_year_id === academicYearId)
     ) {
       allTests.push(me.tests);
     }
@@ -234,7 +234,7 @@ export async function getStudentAttendance(studentId, academicYearId = null) {
   let attendanceData = data || [];
   if (academicYearId && academicYearId !== 'ALL') {
     attendanceData = attendanceData.filter(
-      r => r.attendance_sessions?.academic_year_id === academicYearId
+      r => !r.attendance_sessions?.academic_year_id || r.attendance_sessions.academic_year_id === academicYearId
     );
   }
 
@@ -262,7 +262,7 @@ export async function getStudentCompliances(studentId, academicYearId = null) {
   let records = data || [];
   if (academicYearId && academicYearId !== 'ALL') {
     records = records.filter(
-      r => r.attendance_sessions?.academic_year_id === academicYearId
+      r => !r.attendance_sessions?.academic_year_id || r.attendance_sessions.academic_year_id === academicYearId
     );
   }
 
@@ -345,6 +345,24 @@ export async function getNextAvailableRollNumber(stream, year, cls, academicYear
   }
 }
 
+async function syncStudentEnrollment(studentRow, classId = null) {
+  if (!studentRow?.id || !studentRow?.academic_year_id) return;
+  try {
+    await supabase.from('student_enrollments').upsert({
+      student_id: studentRow.id,
+      academic_year_id: studentRow.academic_year_id,
+      stream: studentRow.stream,
+      year: studentRow.year,
+      class: studentRow.class,
+      ...(classId || studentRow.class_id ? { class_id: classId || studentRow.class_id } : {}),
+      roll_number: studentRow.roll_number,
+      status: studentRow.status || 'Active'
+    }, { onConflict: 'student_id,academic_year_id' });
+  } catch (err) {
+    console.warn('Could not sync student_enrollments:', err?.message);
+  }
+}
+
 // ─── Register Student (ADD) ───
 export async function registerStudent(studentData) {
   const rollInt = parseInt(studentData.roll_number, 10);
@@ -388,53 +406,38 @@ export async function registerStudent(studentData) {
     notes: studentData.notes?.trim() || null
   };
 
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .insert([fullPayload])
-      .select()
-      .single();
+  let { data, error } = await supabase
+    .from('students')
+    .insert([fullPayload])
+    .select()
+    .single();
 
-    if (error) {
-      // Fallback if extended columns are not yet deployed in live schema
-      if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
-        const corePayload = {
-          name: fullPayload.name,
-          stream: fullPayload.stream,
-          year: fullPayload.year,
-          class: fullPayload.class,
-          roll_number: fullPayload.roll_number,
-          parent_phone: fullPayload.parent_phone
-        };
-        const { data: retryData, error: retryError } = await supabase
-          .from('students')
-          .insert([corePayload])
-          .select()
-          .single();
+  if (error) {
+    // Fallback if extended columns are not yet deployed in live schema
+    if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
+      const corePayload = {
+        name: fullPayload.name,
+        stream: fullPayload.stream,
+        year: fullPayload.year,
+        class: fullPayload.class,
+        roll_number: fullPayload.roll_number,
+        parent_phone: fullPayload.parent_phone
+      };
+      const retry = await supabase
+        .from('students')
+        .insert([corePayload])
+        .select()
+        .single();
 
-        if (retryError) throw retryError;
-        return retryData;
-      }
+      if (retry.error) throw retry.error;
+      data = retry.data;
+    } else {
       throw error;
     }
-
-    if (data && effectiveAyId) {
-      await supabase.from('student_enrollments').upsert({
-        student_id: data.id,
-        academic_year_id: effectiveAyId,
-        stream: data.stream,
-        year: data.year,
-        class: data.class,
-        ...(classId ? { class_id: classId } : {}),
-        roll_number: data.roll_number,
-        status: data.status || 'Active'
-      }, { onConflict: 'student_id,academic_year_id' }).catch(() => {});
-    }
-
-    return data;
-  } catch (err) {
-    throw err;
   }
+
+  await syncStudentEnrollment(data, classId);
+  return data;
 }
 
 // ─── Update Student Details ───
@@ -444,18 +447,22 @@ export async function updateStudent(studentId, studentData) {
     throw new Error('Please specify a valid positive roll number.');
   }
 
+  const canonicalClass = normalizeClassName(studentData.class) || studentData.class;
+  const classId = await getClassId(studentData.stream, studentData.year, canonicalClass);
+
   // Check uniqueness excluding current student
   const isAvailable = await checkRollNumberAvailable(
     studentData.stream,
     studentData.year,
-    studentData.class,
+    canonicalClass,
     rollInt,
-    studentId
+    studentId,
+    studentData.academic_year_id || null
   );
 
   if (!isAvailable) {
     throw new Error(
-      `Roll No ${rollInt} is already taken in ${studentData.stream} - ${studentData.class}. Please choose a unique roll number.`
+      `Roll No ${rollInt} is already taken in ${studentData.stream} - ${canonicalClass}. Please choose a unique roll number.`
     );
   }
 
@@ -463,7 +470,8 @@ export async function updateStudent(studentId, studentData) {
     name: studentData.name.trim(),
     stream: studentData.stream,
     year: studentData.year,
-    class: studentData.class,
+    class: canonicalClass,
+    ...(classId ? { class_id: classId } : {}),
     roll_number: rollInt,
     parent_phone: studentData.parent_phone?.trim() || null,
     shift: studentData.shift || 'Morning Shift',
@@ -474,64 +482,64 @@ export async function updateStudent(studentId, studentData) {
     updated_at: new Date().toISOString()
   };
 
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .update(updatePayload)
-      .eq('id', studentId)
-      .select()
-      .single();
+  let { data, error } = await supabase
+    .from('students')
+    .update(updatePayload)
+    .eq('id', studentId)
+    .select()
+    .single();
 
-    if (error) {
-      if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
-        const corePayload = {
-          name: updatePayload.name,
-          stream: updatePayload.stream,
-          year: updatePayload.year,
-          class: updatePayload.class,
-          roll_number: updatePayload.roll_number,
-          parent_phone: updatePayload.parent_phone
-        };
-        const { data: retryData, error: retryError } = await supabase
-          .from('students')
-          .update(corePayload)
-          .eq('id', studentId)
-          .select()
-          .single();
+  if (error) {
+    if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
+      const corePayload = {
+        name: updatePayload.name,
+        stream: updatePayload.stream,
+        year: updatePayload.year,
+        class: updatePayload.class,
+        roll_number: updatePayload.roll_number,
+        parent_phone: updatePayload.parent_phone
+      };
+      const retry = await supabase
+        .from('students')
+        .update(corePayload)
+        .eq('id', studentId)
+        .select()
+        .single();
 
-        if (retryError) throw retryError;
-        return retryData;
-      }
+      if (retry.error) throw retry.error;
+      data = retry.data;
+    } else {
       throw error;
     }
-    return data;
-  } catch (err) {
-    throw err;
   }
+
+  await syncStudentEnrollment(data, classId);
+  return data;
 }
 
 // ─── Shift Student (SHIFT) ───
 // Moves a student to a new Stream / Year / Class / Shift while preserving
 // all their associated academic marks, attendance records, and personal profile data!
-export async function shiftStudent(studentId, { targetStream, targetYear, targetClass, targetShift, targetRollNumber = null }) {
+export async function shiftStudent(studentId, { targetStream, targetYear, targetClass, targetShift, targetRollNumber = null, academicYearId = null }) {
   const canonicalTargetClass = normalizeClassName(targetClass) || targetClass;
   const classId = await getClassId(targetStream, targetYear, canonicalTargetClass);
   let finalRollNumber = targetRollNumber ? parseInt(targetRollNumber, 10) : null;
 
   // If no roll number specified or invalid, or if roll number is already occupied in target batch:
   if (!finalRollNumber || isNaN(finalRollNumber) || finalRollNumber <= 0) {
-    finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass);
+    finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass, academicYearId);
   } else {
     const isAvail = await checkRollNumberAvailable(
       targetStream,
       targetYear,
       canonicalTargetClass,
       finalRollNumber,
-      studentId
+      studentId,
+      academicYearId
     );
     if (!isAvail) {
       // Auto-assign next free roll number
-      finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass);
+      finalRollNumber = await getNextAvailableRollNumber(targetStream, targetYear, canonicalTargetClass, academicYearId);
     }
   }
 
@@ -540,54 +548,42 @@ export async function shiftStudent(studentId, { targetStream, targetYear, target
     year: targetYear,
     class: canonicalTargetClass,
     ...(classId ? { class_id: classId } : {}),
+    ...(targetShift ? { shift: targetShift } : {}),
     roll_number: finalRollNumber,
     updated_at: new Date().toISOString()
   };
 
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .update(shiftPayload)
-      .eq('id', studentId)
-      .select()
-      .single();
+  let { data, error } = await supabase
+    .from('students')
+    .update(shiftPayload)
+    .eq('id', studentId)
+    .select()
+    .single();
 
-    if (error) {
-      if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
-        const coreShiftPayload = {
-          stream: targetStream,
-          year: targetYear,
-          class: targetClass,
-          roll_number: finalRollNumber
-        };
-        const { data: retryData, error: retryError } = await supabase
-          .from('students')
-          .update(coreShiftPayload)
-          .eq('id', studentId)
-          .select()
-          .single();
+  if (error) {
+    if (error.message && (error.message.includes('column') || error.code === 'PGRST204')) {
+      const coreShiftPayload = {
+        stream: targetStream,
+        year: targetYear,
+        class: canonicalTargetClass,
+        roll_number: finalRollNumber
+      };
+      const retry = await supabase
+        .from('students')
+        .update(coreShiftPayload)
+        .eq('id', studentId)
+        .select()
+        .single();
 
-        if (retryError) throw retryError;
-        return retryData;
-      }
+      if (retry.error) throw retry.error;
+      data = retry.data;
+    } else {
       throw error;
     }
-    if (data && data.academic_year_id) {
-      await supabase.from('student_enrollments').upsert({
-        student_id: data.id,
-        academic_year_id: data.academic_year_id,
-        stream: data.stream,
-        year: data.year,
-        class: data.class,
-        ...(classId ? { class_id: classId } : {}),
-        roll_number: data.roll_number,
-        status: data.status || 'Active'
-      }, { onConflict: 'student_id,academic_year_id' }).catch(() => {});
-    }
-    return data;
-  } catch (err) {
-    throw err;
   }
+
+  await syncStudentEnrollment(data, classId);
+  return data;
 }
 
 // ─── Batch Shift Students ───
@@ -618,53 +614,53 @@ export async function batchShiftStudents(studentIds, { targetStream, targetYear,
 export async function deleteStudentPermanently(studentId) {
   if (!studentId) return null;
 
-  try {
-    // Proactively clean up dependent rows to prevent foreign key blocks
-    await Promise.allSettled([
-      supabase.from('mark_entries').delete().eq('student_id', studentId),
-      supabase.from('attendance_records').delete().eq('student_id', studentId),
-      supabase.from('student_transport_assignments').delete().eq('student_id', studentId),
-      supabase.from('transport_fees').delete().eq('student_id', studentId)
-    ]);
+  // Proactively clean up dependent rows to prevent foreign key blocks
+  await Promise.allSettled([
+    supabase.from('mark_entries').delete().eq('student_id', studentId),
+    supabase.from('attendance_records').delete().eq('student_id', studentId),
+    supabase.from('student_enrollments').delete().eq('student_id', studentId),
+    supabase.from('student_documents').delete().eq('student_id', studentId),
+    supabase.from('student_transport_assignments').delete().eq('student_id', studentId),
+    supabase.from('transport_fees').delete().eq('student_id', studentId)
+  ]);
 
-    const { data, error } = await supabase
-      .from('students')
-      .delete()
-      .eq('id', studentId)
-      .select();
+  const { data, error } = await supabase
+    .from('students')
+    .delete()
+    .eq('id', studentId)
+    .select();
 
-    if (error) throw error;
-    return data;
-  } catch (err) {
-    console.error('Failed to permanently delete student:', err);
-    throw err;
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Student record could not be permanently deleted (admin permission required or record not found).');
   }
+  return data;
 }
 
 // ─── Batch Permanent Student Deletion ───
 export async function batchDeleteStudentsPermanently(studentIds) {
   if (!studentIds || studentIds.length === 0) return [];
 
-  try {
-    await Promise.allSettled([
-      supabase.from('mark_entries').delete().in('student_id', studentIds),
-      supabase.from('attendance_records').delete().in('student_id', studentIds),
-      supabase.from('student_transport_assignments').delete().in('student_id', studentIds),
-      supabase.from('transport_fees').delete().in('student_id', studentIds)
-    ]);
+  await Promise.allSettled([
+    supabase.from('mark_entries').delete().in('student_id', studentIds),
+    supabase.from('attendance_records').delete().in('student_id', studentIds),
+    supabase.from('student_enrollments').delete().in('student_id', studentIds),
+    supabase.from('student_documents').delete().in('student_id', studentIds),
+    supabase.from('student_transport_assignments').delete().in('student_id', studentIds),
+    supabase.from('transport_fees').delete().in('student_id', studentIds)
+  ]);
 
-    const { data, error } = await supabase
-      .from('students')
-      .delete()
-      .in('id', studentIds)
-      .select();
+  const { data, error } = await supabase
+    .from('students')
+    .delete()
+    .in('id', studentIds)
+    .select();
 
-    if (error) throw error;
-    return data;
-  } catch (err) {
-    console.error('Failed to batch permanently delete students:', err);
-    throw err;
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error('Selected student records could not be permanently deleted (admin permission required or records not found).');
   }
+  return data;
 }
 
 // Backwards-compatible aliases

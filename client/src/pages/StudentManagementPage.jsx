@@ -503,7 +503,8 @@ export default function StudentManagementPage() {
         targetStream: shiftForm.targetStream,
         targetYear: shiftForm.targetYear,
         targetClass: shiftForm.targetClass,
-        targetRollNumber: shiftForm.targetRollNumber
+        targetRollNumber: shiftForm.targetRollNumber,
+        academicYearId: targetStudent.academic_year_id || null
       });
 
       // Update local state

@@ -277,7 +277,8 @@ export default function StudentProfilePage() {
         targetStream: shiftForm.targetStream,
         targetYear: shiftForm.targetYear,
         targetClass: shiftForm.targetClass,
-        targetRollNumber: shiftForm.targetRollNumber
+        targetRollNumber: shiftForm.targetRollNumber,
+        academicYearId: student.academic_year_id || null
       });
 
       setStudent(prev => ({ ...prev, ...updated }));

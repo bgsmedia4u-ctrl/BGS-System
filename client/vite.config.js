@@ -2,9 +2,34 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+function cspSafeVendorPlugin() {
+  return {
+    name: 'csp-safe-vendor',
+    transform(code, id) {
+      if (!id.includes('pdfmake') && !id.includes('decimal.js-light')) {
+        return null;
+      }
+
+      let updated = code
+        .replace(/Function\((['"])return this\1\)\(\)/g, 'globalThis')
+        .replace(
+          /Function\('binder',\s*'return function \('\s*\+\s*joiny\(boundArgs,\s*','\)\s*\+\s*'\)\{\s*return binder\.apply\(this,arguments\);\s*\}'\)\(binder\)/g,
+          '(function (b) { return function () { return b.apply(this, arguments); }; })(binder)'
+        );
+
+      if (updated === code) {
+        return null;
+      }
+
+      return { code: updated, map: null };
+    }
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
+    cspSafeVendorPlugin(),
     react(),
     VitePWA({
       registerType: 'prompt',

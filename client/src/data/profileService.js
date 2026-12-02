@@ -87,6 +87,25 @@ export async function getProfileByUserId(userId) {
 }
 
 /**
+ * Ensures any authenticated user (including first-time Google OAuth sign-ins)
+ * has an approved teacher profile persisted in Supabase.
+ */
+export async function ensureTeacherProfile(authUser) {
+  if (!authUser?.id) return null;
+
+  try {
+    const { data, error } = await supabase.rpc('ensure_teacher_profile');
+    if (!error && data) {
+      return normalizeProfile(data);
+    }
+  } catch (err) {
+    console.warn('ensure_teacher_profile RPC failed, retrying profile read:', err);
+  }
+
+  return await getProfileByUserId(authUser.id);
+}
+
+/**
  * Updates a user's phone number.
  */
 export async function updateProfilePhone(userId, phone) {

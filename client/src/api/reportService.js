@@ -73,6 +73,20 @@ export async function getAllReportsForWeek(weekStartDate) {
   return data || [];
 }
 
+function isMissingColumnError(error) {
+  return error && (error.code === 'PGRST204' || error.code === '42703');
+}
+
+function stripOptionalReportColumns(payload) {
+  const {
+    week_start_date: _w,
+    synced_syllabus_chapters: _s,
+    academic_year_id: _a,
+    ...corePayload
+  } = payload;
+  return corePayload;
+}
+
 export async function saveReport(payload, reportId = null) {
   const weekStartIso = payload.report_date
     ? formatDateISO(getWeekStart(payload.report_date))
@@ -82,22 +96,39 @@ export async function saveReport(payload, reportId = null) {
     : payload;
 
   if (reportId) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('weekly_reports')
       .update(enrichedPayload)
       .eq('id', reportId)
       .select('id')
       .single();
+    if (isMissingColumnError(error)) {
+      ({ data, error } = await supabase
+        .from('weekly_reports')
+        .update(stripOptionalReportColumns(enrichedPayload))
+        .eq('id', reportId)
+        .select('id')
+        .single());
+    }
     if (error) throw error;
     return data;
   } else {
     const effectiveAyId = enrichedPayload.academic_year_id || (await getCurrentAcademicYearId());
-    const insertPayload = effectiveAyId ? { ...enrichedPayload, academic_year_id: effectiveAyId } : enrichedPayload;
+    let insertPayload = effectiveAyId ? { ...enrichedPayload, academic_year_id: effectiveAyId } : enrichedPayload;
     let { data, error } = await supabase
       .from('weekly_reports')
       .upsert(insertPayload, { onConflict: 'user_id,report_date' })
       .select('id')
       .single();
+
+    if (isMissingColumnError(error)) {
+      insertPayload = stripOptionalReportColumns(insertPayload);
+      ({ data, error } = await supabase
+        .from('weekly_reports')
+        .upsert(insertPayload, { onConflict: 'user_id,report_date' })
+        .select('id')
+        .single());
+    }
 
     if (error && (error.code === '23503' || error.code === '42501')) {
       try {

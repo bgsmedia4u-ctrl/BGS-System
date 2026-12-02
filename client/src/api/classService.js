@@ -51,6 +51,20 @@ export function groupClassOptions(classList) {
   return { sections, programs, other };
 }
 
+function buildFallbackClasses() {
+  return Object.entries(CANONICAL_CLASSES).flatMap(([key, names]) => {
+    const [s, y] = key.split('|');
+    return names.map((name, idx) => ({
+      id: `${s}|${y}|${name}`,
+      stream: s,
+      year: y,
+      name,
+      display_name: name,
+      sort_order: idx + 1,
+    }));
+  });
+}
+
 /**
  * Fetches canonical class rows from public.classes (with in-memory caching).
  * Falls back to CANONICAL_CLASSES if the classes table is unavailable.
@@ -64,26 +78,16 @@ export async function fetchClasses({ stream, year, forceRefresh = false } = {}) 
         .order('sort_order', { ascending: true });
       if (!error && Array.isArray(data) && data.length > 0) {
         classesCache = data;
+      } else if (error) {
+        classesCache = buildFallbackClasses();
       }
     } catch (err) {
       console.warn('Could not load classes lookup table, using canonical fallback:', err?.message);
+      classesCache = buildFallbackClasses();
     }
   }
 
-  let rows = classesCache;
-  if (!rows || rows.length === 0) {
-    rows = Object.entries(CANONICAL_CLASSES).flatMap(([key, names]) => {
-      const [s, y] = key.split('|');
-      return names.map((name, idx) => ({
-        id: `${s}|${y}|${name}`,
-        stream: s,
-        year: y,
-        name,
-        display_name: name,
-        sort_order: idx + 1,
-      }));
-    });
-  }
+  const rows = classesCache && classesCache.length > 0 ? classesCache : buildFallbackClasses();
 
   return rows.filter(r => {
     if (stream && r.stream !== stream) return false;

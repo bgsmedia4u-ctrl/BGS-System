@@ -78,11 +78,19 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
     if (classId) insertPayload.class_id = classId;
     if (effectiveAyId) insertPayload.academic_year_id = effectiveAyId;
 
-    const { data: newSession, error: sessionErr } = await supabase
+    let { data: newSession, error: sessionErr } = await supabase
       .from('attendance_sessions')
       .insert(insertPayload)
       .select()
       .single();
+
+    if (sessionErr && (sessionErr.code === 'PGRST204' || sessionErr.code === '42703')) {
+      ({ data: newSession, error: sessionErr } = await supabase
+        .from('attendance_sessions')
+        .insert({ stream, year, class: canonicalClass, date, created_by: userId })
+        .select()
+        .single());
+    }
 
     if (sessionErr) {
       if (sessionErr.code === '23505') {
@@ -125,6 +133,15 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
       .upsert(recordsToInsert, { onConflict: 'session_id,student_id' });
       
     if (upsertErr) {
+      const legacyRecords = (upsertErr.code === 'PGRST204' || upsertErr.code === '42703')
+        ? recordsToInsert.map(({ session_id, student_id, is_absent, remarks }) => ({
+            session_id,
+            student_id,
+            is_absent,
+            remarks
+          }))
+        : recordsToInsert;
+
       console.warn('Upsert attendance fallback to delete-insert:', upsertErr.message);
       await supabase
         .from('attendance_records')
@@ -133,7 +150,7 @@ export async function saveAttendance(stream, year, cls, date, records, userId, a
         
       const { error: insertErr } = await supabase
         .from('attendance_records')
-        .insert(recordsToInsert);
+        .insert(legacyRecords);
         
       if (insertErr) throw insertErr;
     }

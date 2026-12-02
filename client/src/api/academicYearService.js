@@ -3,6 +3,10 @@ import { getClassId, normalizeClassName } from './classService';
 
 let academicYearsCache = null;
 
+const FALLBACK_ACADEMIC_YEARS = [
+  { id: null, name: '2026-27', start_date: '2026-06-01', end_date: '2027-05-31', is_current: true }
+];
+
 /**
  * Fetches academic years from public.academic_years ordered with is_current first.
  */
@@ -16,14 +20,17 @@ export async function fetchAcademicYears({ forceRefresh = false } = {}) {
         .order('name', { ascending: false });
       if (!error && Array.isArray(data) && data.length > 0) {
         academicYearsCache = data;
+      } else if (error) {
+        academicYearsCache = FALLBACK_ACADEMIC_YEARS;
       }
     } catch (err) {
       console.warn('Could not fetch academic_years:', err?.message);
+      academicYearsCache = FALLBACK_ACADEMIC_YEARS;
     }
   }
 
   if (!academicYearsCache || academicYearsCache.length === 0) {
-    return [{ id: null, name: '2026-27', start_date: '2026-06-01', end_date: '2027-05-31', is_current: true }];
+    return FALLBACK_ACADEMIC_YEARS;
   }
   return academicYearsCache;
 }

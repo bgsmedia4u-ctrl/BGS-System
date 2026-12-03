@@ -68,3 +68,77 @@ export function calculateAttendanceStats(records) {
     hasData
   };
 }
+
+/**
+ * Flatten attendance sessions (with nested attendance_records + optional student join)
+ * into a sorted, filterable list of absent / leave student entries.
+ */
+export function extractAbsenteesFromSessions(
+  sessions = [],
+  { date = '', stream = '', cls = '', statusFilter = 'Absent', search = '' } = {}
+) {
+  if (!Array.isArray(sessions) || sessions.length === 0) return [];
+
+  const q = String(search || '').trim().toLowerCase();
+  const allowedStatuses =
+    statusFilter === 'Leave'
+      ? new Set(['Leave'])
+      : statusFilter === 'Absent_Leave'
+      ? new Set(['Absent', 'Leave'])
+      : new Set(['Absent']);
+
+  const entries = [];
+  for (const ses of sessions) {
+    if (!ses) continue;
+    if (date && ses.date !== date) continue;
+    if (stream && ses.stream !== stream) continue;
+    if (cls && ses.class !== cls) continue;
+
+    const records = Array.isArray(ses.attendance_records) ? ses.attendance_records : [];
+    for (const rec of records) {
+      if (!rec) continue;
+      const status = normalizeAttendanceStatus(rec);
+      if (!allowedStatuses.has(status)) continue;
+
+      const student = rec.students || rec.student || {};
+      const studentId = rec.student_id || student.id || '';
+      const studentName = student.name || rec.student_name || 'Unknown Student';
+      const rollNumber = student.roll_number || rec.roll_number || '—';
+      const parentPhone = student.parent_phone || rec.parent_phone || '';
+      const remarks = rec.remarks || '';
+
+      if (q) {
+        const haystack = `${studentName} ${rollNumber} ${ses.class || ''} ${ses.stream || ''} ${parentPhone} ${remarks}`.toLowerCase();
+        if (!haystack.includes(q)) continue;
+      }
+
+      entries.push({
+        id: rec.id || `${ses.id}-${studentId}`,
+        sessionId: ses.id,
+        studentId,
+        studentName,
+        rollNumber,
+        parentPhone,
+        stream: ses.stream || '',
+        year: ses.year || '',
+        className: ses.class || '',
+        date: ses.date || '',
+        status,
+        remarks,
+        source: rec.source || 'manual',
+      });
+    }
+  }
+
+  entries.sort((a, b) => {
+    const dateCmp = String(b.date).localeCompare(String(a.date));
+    if (dateCmp !== 0) return dateCmp;
+    const batchA = `${a.stream} ${a.year} ${a.className}`;
+    const batchB = `${b.stream} ${b.year} ${b.className}`;
+    const batchCmp = batchA.localeCompare(batchB);
+    if (batchCmp !== 0) return batchCmp;
+    return String(a.rollNumber).localeCompare(String(b.rollNumber), undefined, { numeric: true });
+  });
+
+  return entries;
+}

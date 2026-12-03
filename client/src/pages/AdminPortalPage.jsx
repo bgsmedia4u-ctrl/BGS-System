@@ -3,17 +3,17 @@ import { supabase } from '../api/supabase';
 import { getAllTeachers, getTeachersWithReports } from '../data/profileService';
 import { triggerAbsentStudentSms, notifyMeetingAttendees } from '../data/notifications';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { Spinner, ErrorBanner } from '../components/StateViews';
 import { Modal } from '../components/Modal';
 import { pdfService } from '../api/pdfService';
 import toast from 'react-hot-toast';
-import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEdit, XCircle, TrendingUp, Phone, Calendar, BookOpen, BookOpenCheck, AlertTriangle, Trash2, Download, Send, Loader, Video, Plus, X, ClipboardCheck, PenLine, MessageSquare, CheckSquare, Target, UserCheck } from 'lucide-react';
+import { Shield, BarChart2, ClipboardList, Users, Megaphone, CheckCircle, FileEdit, XCircle, TrendingUp, Phone, Calendar, BookOpen, BookOpenCheck, AlertTriangle, Trash2, Download, Send, Loader, Video, Plus, X, ClipboardCheck, PenLine, MessageSquare, CheckSquare, Target, UserCheck, UserX, Search } from 'lucide-react';
 import NotifyTeacherModal from '../components/NotifyTeacherModal';
 import { getWeekStart, formatDateISO, formatWeekLabel } from '../utils/week';
 import { formatTopics } from '../utils/formatters';
-import { calculateAttendanceStats } from '../utils/attendanceUtils';
+import { calculateAttendanceStats, extractAbsenteesFromSessions } from '../utils/attendanceUtils';
 import { groupReportsByTeacherAndWeek } from '../utils/reportAggregation';
 
 
@@ -201,8 +201,11 @@ export default function AdminPortalPage() {
   // ── Attendance state ──
   const [attSessions, setAttSessions] = useState([]);
   const [attLoading, setAttLoading] = useState(false);
-  const [attDateFilter, setAttDateFilter] = useState(new Date().toISOString().split('T')[0]);
+  const [attDateFilter, setAttDateFilter] = useState(() => formatDateISO(new Date()));
   const [attStreamFilter, setAttStreamFilter] = useState('');
+  const [attClassFilter, setAttClassFilter] = useState('');
+  const [attStatusFilter, setAttStatusFilter] = useState('Absent');
+  const [attSearchTerm, setAttSearchTerm] = useState('');
 
   // ── Tests state ──
   const [adminTests, setAdminTests] = useState([]);
@@ -455,15 +458,46 @@ export default function AdminPortalPage() {
     try {
       let { data, error } = await supabase
         .from('attendance_sessions')
-        .select('*, attendance_records(id, student_id, status, is_absent, source)')
+        .select('*, attendance_records(id, student_id, status, is_absent, source, remarks, students(id, name, roll_number, parent_phone))')
         .order('date', { ascending: false })
-        .limit(100);
-      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        .limit(150);
+      if (error && (error.code === 'PGRST204' || error.code === '42703' || error.code === 'PGRST200')) {
         ({ data, error } = await supabase
           .from('attendance_sessions')
-          .select('*, attendance_records(id, student_id, is_absent)')
+          .select('*, attendance_records(id, student_id, status, is_absent, remarks)')
           .order('date', { ascending: false })
-          .limit(100));
+          .limit(150));
+        if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+          ({ data, error } = await supabase
+            .from('attendance_sessions')
+            .select('*, attendance_records(id, student_id, is_absent)')
+            .order('date', { ascending: false })
+            .limit(150));
+        }
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const absentIds = [...new Set(
+            data.flatMap(ses => (ses.attendance_records || [])
+              .filter(r => r && (r.is_absent || r.status === 'Absent' || r.status === 'Leave'))
+              .map(r => r.student_id)
+              .filter(Boolean))
+          )];
+          if (absentIds.length > 0) {
+            const { data: studentRows } = await supabase
+              .from('students')
+              .select('id, name, roll_number, parent_phone')
+              .in('id', absentIds);
+            if (Array.isArray(studentRows)) {
+              const studentMap = new Map(studentRows.map(st => [st.id, st]));
+              data = data.map(ses => ({
+                ...ses,
+                attendance_records: (ses.attendance_records || []).map(r => ({
+                  ...r,
+                  students: r.students || studentMap.get(r.student_id) || null,
+                })),
+              }));
+            }
+          }
+        }
       }
       if (error) throw error;
       setAttSessions(data || []);
@@ -471,10 +505,34 @@ export default function AdminPortalPage() {
     finally { setAttLoading(false); }
   }
 
+  function handleExportAbsenteesCsv(rows) {
+    if (!rows || rows.length === 0) return;
+    const escapeCell = (val) => {
+      const raw = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Date', 'Stream', 'Year', 'Class', 'Roll No', 'Student Name', 'Status', 'Parent Phone', 'Remarks'];
+    const csvLines = [
+      headers.map(escapeCell).join(','),
+      ...rows.map(r => [r.date, r.stream, r.year, r.className, r.rollNumber, r.studentName, r.status, r.parentPhone, r.remarks].map(escapeCell).join(',')),
+    ];
+    const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `absentees-${attDateFilter || 'all-dates'}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} record(s) to CSV`);
+  }
+
   async function handleTriggerAbsenceSms() {
     try {
       toast.loading('Sending absence SMS alerts to parents...', { id: 'absence-sms' });
-      const res = await triggerAbsentStudentSms(attDateFilter || new Date().toISOString().split('T')[0]);
+      const res = await triggerAbsentStudentSms(attDateFilter || formatDateISO(new Date()));
       toast.success(`Absence alert sent to ${res?.smsSent || 0} parent(s)!`, { id: 'absence-sms' });
     } catch (e) {
       toast.error(e.message || 'Failed to send absence alerts', { id: 'absence-sms' });
@@ -577,7 +635,7 @@ export default function AdminPortalPage() {
           <button style={{ ...s.tab(activeTab === 'teachers'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('teachers')}><Users size={16} style={{marginRight: 6}} /> Teacher Profiles</button>
           <button style={{ ...s.tab(activeTab === 'announcements'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('announcements')}><Megaphone size={16} style={{marginRight: 6}} /> Announcements</button>
           <button style={{ ...s.tab(activeTab === 'meetings'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('meetings')}><Calendar size={16} style={{marginRight: 6}} /> Meetings</button>
-          <button style={{ ...s.tab(activeTab === 'attendance'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('attendance')}><ClipboardCheck size={16} style={{marginRight: 6}} /> Attendance</button>
+          <button type="button" style={{ ...s.tab(activeTab === 'attendance'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('attendance')}><ClipboardCheck size={16} style={{marginRight: 6}} /> Attendance & Absentees</button>
           <button style={{ ...s.tab(activeTab === 'tests'), whiteSpace: 'nowrap', minHeight: 44 }} onClick={() => setActiveTab('tests')}><PenLine size={16} style={{marginRight: 6}} /> Tests</button>
         </div>
 
@@ -1099,119 +1157,358 @@ export default function AdminPortalPage() {
       </Modal>
 
         {/* ══ TAB: ATTENDANCE ══ */}
-        {activeTab === 'attendance' && (
-          <>
-            <div style={{...s.card, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end'}}>
-              <div style={{flex: 1, minWidth: 160}}>
-                <div style={s.label}>Filter by Date</div>
-                <input type="date" style={s.input} value={attDateFilter} onChange={e => setAttDateFilter(e.target.value)} />
-              </div>
-              <div style={{flex: 1, minWidth: 160}}>
-                <div style={s.label}>Filter by Stream</div>
-                <select style={s.input} value={attStreamFilter} onChange={e => setAttStreamFilter(e.target.value)}>
-                  <option value="">All Streams</option>
-                  <option value="Science">Science</option>
-                  <option value="Commerce">Commerce</option>
-                </select>
-              </div>
-              <button style={s.primaryBtn} onClick={fetchAttendanceSessions}>Refresh</button>
-              <button 
-                style={{ ...s.primaryBtn, background: 'var(--maroon-900, #731313)', color: '#fff', fontWeight: 700 }}
-                onClick={() => navigate(`/attendance?date=${attDateFilter || new Date().toISOString().split('T')[0]}&stream=${attStreamFilter || 'Science'}`)}
-              >
-                <PenLine size={14} style={{ marginRight: 6 }} /> Take / Edit Attendance
-              </button>
-              <button 
-                style={{ ...s.primaryBtn, background: 'var(--color-gold-500, #c9a227)', color: '#0b1f3a', fontWeight: 700 }} 
-                onClick={handleTriggerAbsenceSms}
-              >
-                <Send size={14} /> Send Absence SMS to Parents
-              </button>
-            </div>
+        {activeTab === 'attendance' && (() => {
+          const todayIso = formatDateISO(new Date());
+          const classOptions = [...new Set(
+            attSessions
+              .filter(ses => !attStreamFilter || ses.stream === attStreamFilter)
+              .map(ses => ses.class)
+              .filter(Boolean)
+          )].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-            {attLoading ? (
-              <Spinner label="Loading attendance sessions..." />
-            ) : (() => {
-              const filtered = attSessions.filter(ses => {
-                if (attDateFilter && ses.date !== attDateFilter) return false;
-                if (attStreamFilter && ses.stream !== attStreamFilter) return false;
-                return true;
-              });
-              return filtered.length === 0 ? (
-                <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-                  No attendance records found for the selected filters.
-                </div>
-              ) : (
-                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                  <div className="table-responsive">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th style={s.th}>Date</th>
-                        <th style={s.th}>Stream</th>
-                        <th style={s.th}>Year</th>
-                        <th style={s.th}>Class</th>
-                        <th style={s.th}>Total</th>
-                        <th style={s.th}>Present</th>
-                        <th style={s.th}>Absent</th>
-                        <th style={s.th}>Leave</th>
-                        <th style={s.th}>%</th>
-                        <th style={{...s.th, textAlign: 'right'}}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map(ses => {
-                        const records = ses.attendance_records || [];
-                        const totalStudents = records.length;
-                        const stats = calculateAttendanceStats(records);
-                        const pct = stats.percentage;
-                        return (
-                          <tr key={ses.id}>
-                            <td style={s.td}>{ses.date}</td>
-                            <td style={s.td}>{ses.stream}</td>
-                            <td style={s.td}>{ses.year}</td>
-                            <td style={s.td}><strong>{ses.class}</strong></td>
-                            <td style={s.td}>{totalStudents}</td>
-                            <td style={{...s.td, color: 'var(--status-success)', fontWeight: 600}}>{stats.presentCount}</td>
-                            <td style={{...s.td, color: 'var(--status-error)', fontWeight: 600}}>{stats.absentCount}</td>
-                            <td style={{...s.td, color: '#B45309', fontWeight: 600}}>{stats.leaveCount}</td>
-                            <td style={s.td}>
-                              <span style={{
-                                ...s.badge(pct === null ? 'draft' : pct >= 75 ? 'submitted' : pct >= 50 ? 'draft' : 'missing'),
-                              }}>{stats.displayPercentage}</span>
-                            </td>
-                            <td style={{...s.td, textAlign: 'right'}}>
-                              <button
-                                onClick={() => navigate(`/attendance?stream=${ses.stream}&year=${ses.year}&class=${encodeURIComponent(ses.class)}&date=${ses.date}&edit=true`)}
-                                style={{
-                                  background: 'var(--bg-surface-hover)',
-                                  border: '1px solid var(--border)',
-                                  padding: '5px 12px',
-                                  borderRadius: 'var(--radius-md)',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                  color: 'var(--maroon-900, #731313)'
-                                }}
-                                title="Edit this session's attendance"
-                              >
-                                <PenLine size={13} /> Edit Attendance
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+          const filtered = attSessions.filter(ses => {
+            if (attDateFilter && ses.date !== attDateFilter) return false;
+            if (attStreamFilter && ses.stream !== attStreamFilter) return false;
+            if (attClassFilter && ses.class !== attClassFilter) return false;
+            return true;
+          });
+
+          const absentees = extractAbsenteesFromSessions(attSessions, {
+            date: attDateFilter,
+            stream: attStreamFilter,
+            cls: attClassFilter,
+            statusFilter: attStatusFilter,
+            search: attSearchTerm,
+          });
+          const absentOnlyCount = extractAbsenteesFromSessions(attSessions, {
+            date: attDateFilter,
+            stream: attStreamFilter,
+            cls: attClassFilter,
+            statusFilter: 'Absent',
+          }).length;
+          const leaveOnlyCount = extractAbsenteesFromSessions(attSessions, {
+            date: attDateFilter,
+            stream: attStreamFilter,
+            cls: attClassFilter,
+            statusFilter: 'Leave',
+          }).length;
+
+          return (
+            <>
+              <div style={{...s.card, display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end'}}>
+                <div style={{flex: 1, minWidth: 165}}>
+                  <label htmlFor="att-date-filter" style={{...s.label, display: 'block'}}>Filter by Date</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="att-date-filter"
+                      type="date"
+                      style={{...s.input, flex: 1}}
+                      value={attDateFilter}
+                      onChange={e => setAttDateFilter(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setAttDateFilter(attDateFilter ? '' : todayIso)}
+                      style={{
+                        background: 'var(--bg-surface-hover)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '0 10px',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: 'var(--navy-700)',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={attDateFilter ? 'Show all dates' : 'Reset filter to today'}
+                    >
+                      {attDateFilter ? 'All Dates' : 'Today'}
+                    </button>
                   </div>
                 </div>
-              );
-            })()}
-          </>
-        )}
+                <div style={{flex: 1, minWidth: 140}}>
+                  <label htmlFor="att-stream-filter" style={{...s.label, display: 'block'}}>Filter by Stream</label>
+                  <select
+                    id="att-stream-filter"
+                    style={s.input}
+                    value={attStreamFilter}
+                    onChange={e => { setAttStreamFilter(e.target.value); setAttClassFilter(''); }}
+                  >
+                    <option value="">All Streams</option>
+                    <option value="Science">Science</option>
+                    <option value="Commerce">Commerce</option>
+                  </select>
+                </div>
+                <div style={{flex: 1, minWidth: 140}}>
+                  <label htmlFor="att-class-filter" style={{...s.label, display: 'block'}}>Filter by Class</label>
+                  <select
+                    id="att-class-filter"
+                    style={s.input}
+                    value={attClassFilter}
+                    onChange={e => setAttClassFilter(e.target.value)}
+                  >
+                    <option value="">All Classes</option>
+                    {classOptions.map(cls => (
+                      <option key={cls} value={cls}>{cls}</option>
+                    ))}
+                  </select>
+                </div>
+                <button type="button" style={s.primaryBtn} onClick={fetchAttendanceSessions}>Refresh</button>
+                <button
+                  type="button"
+                  style={{ ...s.primaryBtn, background: 'var(--maroon-900, #731313)', color: '#fff', fontWeight: 700 }}
+                  onClick={() => navigate(`/attendance?date=${attDateFilter || todayIso}&stream=${attStreamFilter || 'Science'}${attClassFilter ? `&class=${encodeURIComponent(attClassFilter)}` : ''}`)}
+                >
+                  <PenLine size={14} style={{ marginRight: 6 }} /> Take / Edit Attendance
+                </button>
+                <button
+                  type="button"
+                  style={{ ...s.primaryBtn, background: 'var(--color-gold-500, #c9a227)', color: '#0b1f3a', fontWeight: 700 }}
+                  onClick={handleTriggerAbsenceSms}
+                >
+                  <Send size={14} /> Send Absence SMS to Parents
+                </button>
+              </div>
+
+              {attLoading ? (
+                <Spinner label="Loading attendance sessions..." />
+              ) : (
+                <>
+                  {/* ── Absentees List Card ── */}
+                  <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
+                    <div style={{
+                      padding: '14px 18px',
+                      borderBottom: '1px solid var(--border)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 12,
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      background: '#FFFBFB',
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <UserX size={18} color="#991B1B" />
+                        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--navy-900)' }}>
+                          Absentees List ({absentees.length})
+                        </h3>
+                        <span style={{ ...s.badge('missing'), fontSize: 12 }}>
+                          Absent: {absentOnlyCount}
+                        </span>
+                        <span style={{ ...s.badge('draft'), fontSize: 12 }}>
+                          On Leave: {leaveOnlyCount}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select
+                          aria-label="Filter absentee status"
+                          style={{...s.input, width: 'auto', minWidth: 145, padding: '6px 10px', fontSize: 13}}
+                          value={attStatusFilter}
+                          onChange={e => setAttStatusFilter(e.target.value)}
+                        >
+                          <option value="Absent">Absent Only</option>
+                          <option value="Absent_Leave">Absent & Leave</option>
+                          <option value="Leave">Leave Only</option>
+                        </select>
+
+                        <div style={{ position: 'relative', minWidth: 210 }}>
+                          <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                          <input
+                            type="search"
+                            aria-label="Search absentees"
+                            placeholder="Search student, roll no, class..."
+                            style={{...s.input, paddingLeft: 30, paddingTop: 6, paddingBottom: 6, fontSize: 13}}
+                            value={attSearchTerm}
+                            onChange={e => setAttSearchTerm(e.target.value)}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleExportAbsenteesCsv(absentees)}
+                          disabled={absentees.length === 0}
+                          style={{
+                            background: 'var(--bg-surface)',
+                            border: '1px solid var(--border)',
+                            borderRadius: 'var(--radius-md)',
+                            padding: '7px 12px',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: absentees.length === 0 ? 'var(--text-muted)' : 'var(--navy-900)',
+                            cursor: absentees.length === 0 ? 'not-allowed' : 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <Download size={13} /> Export CSV
+                        </button>
+                      </div>
+                    </div>
+
+                    {absentees.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '28px 20px', color: 'var(--text-muted)', fontSize: 14 }}>
+                        {filtered.length === 0
+                          ? 'No attendance sessions recorded for the selected date/filters yet.'
+                          : 'No students match the selected absentee filter.'}
+                      </div>
+                    ) : (
+                      <div className="table-responsive">
+                        <table className="table">
+                          <thead>
+                            <tr>
+                              <th style={s.th}>Roll No</th>
+                              <th style={s.th}>Student Name</th>
+                              <th style={s.th}>Class / Batch</th>
+                              <th style={s.th}>Date</th>
+                              <th style={s.th}>Status</th>
+                              <th style={s.th}>Parent Phone</th>
+                              <th style={s.th}>Remarks</th>
+                              <th style={{...s.th, textAlign: 'right'}}>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {absentees.map(row => (
+                              <tr key={row.id}>
+                                <td style={{...s.td, fontWeight: 700, color: 'var(--navy-900)'}}>{row.rollNumber}</td>
+                                <td style={s.td}>
+                                  {row.studentId ? (
+                                    <Link
+                                      to={`/student/${row.studentId}`}
+                                      style={{ fontWeight: 600, color: 'var(--navy-900)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+                                    >
+                                      {row.studentName}
+                                    </Link>
+                                  ) : (
+                                    <span style={{ fontWeight: 600 }}>{row.studentName}</span>
+                                  )}
+                                </td>
+                                <td style={s.td}>{row.stream} · {row.year} · <strong>{row.className}</strong></td>
+                                <td style={s.td}>{row.date}</td>
+                                <td style={s.td}>
+                                  <span style={s.badge(row.status === 'Leave' ? 'draft' : 'missing')}>
+                                    {row.status}
+                                  </span>
+                                </td>
+                                <td style={s.td}>
+                                  {row.parentPhone ? (
+                                    <a href={`tel:${row.parentPhone}`} style={{ color: 'var(--navy-700)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                      <Phone size={12} /> {row.parentPhone}
+                                    </a>
+                                  ) : '—'}
+                                </td>
+                                <td style={{...s.td, color: 'var(--text-muted)', fontSize: 13}}>{row.remarks || '—'}</td>
+                                <td style={{...s.td, textAlign: 'right'}}>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/attendance?stream=${row.stream}&year=${row.year}&class=${encodeURIComponent(row.className)}&date=${row.date}&edit=true`)}
+                                    style={{
+                                      background: 'var(--bg-surface-hover)',
+                                      border: '1px solid var(--border)',
+                                      padding: '5px 10px',
+                                      borderRadius: 'var(--radius-md)',
+                                      fontSize: 12,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      color: 'var(--maroon-900, #731313)'
+                                    }}
+                                  >
+                                    <PenLine size={12} /> Edit Session
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ── Class Sessions Summary Table ── */}
+                  {filtered.length === 0 ? (
+                    <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                      No attendance records found for the selected filters.
+                    </div>
+                  ) : (
+                    <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                      <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border)', fontWeight: 700, fontSize: 14, color: 'var(--navy-900)' }}>
+                        Class Attendance Sessions ({filtered.length})
+                      </div>
+                      <div className="table-responsive">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th style={s.th}>Date</th>
+                            <th style={s.th}>Stream</th>
+                            <th style={s.th}>Year</th>
+                            <th style={s.th}>Class</th>
+                            <th style={s.th}>Total</th>
+                            <th style={s.th}>Present</th>
+                            <th style={s.th}>Absent</th>
+                            <th style={s.th}>Leave</th>
+                            <th style={s.th}>%</th>
+                            <th style={{...s.th, textAlign: 'right'}}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filtered.map(ses => {
+                            const records = ses.attendance_records || [];
+                            const totalStudents = records.length;
+                            const stats = calculateAttendanceStats(records);
+                            const pct = stats.percentage;
+                            return (
+                              <tr key={ses.id}>
+                                <td style={s.td}>{ses.date}</td>
+                                <td style={s.td}>{ses.stream}</td>
+                                <td style={s.td}>{ses.year}</td>
+                                <td style={s.td}><strong>{ses.class}</strong></td>
+                                <td style={s.td}>{totalStudents}</td>
+                                <td style={{...s.td, color: 'var(--status-success)', fontWeight: 600}}>{stats.presentCount}</td>
+                                <td style={{...s.td, color: 'var(--status-error)', fontWeight: 600}}>{stats.absentCount}</td>
+                                <td style={{...s.td, color: '#B45309', fontWeight: 600}}>{stats.leaveCount}</td>
+                                <td style={s.td}>
+                                  <span style={{
+                                    ...s.badge(pct === null ? 'draft' : pct >= 75 ? 'submitted' : pct >= 50 ? 'draft' : 'missing'),
+                                  }}>{stats.displayPercentage}</span>
+                                </td>
+                                <td style={{...s.td, textAlign: 'right'}}>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/attendance?stream=${ses.stream}&year=${ses.year}&class=${encodeURIComponent(ses.class)}&date=${ses.date}&edit=true`)}
+                                    style={{
+                                      background: 'var(--bg-surface-hover)',
+                                      border: '1px solid var(--border)',
+                                      padding: '5px 12px',
+                                      borderRadius: 'var(--radius-md)',
+                                      fontSize: 12,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      color: 'var(--maroon-900, #731313)'
+                                    }}
+                                    title="Edit this session's attendance"
+                                  >
+                                    <PenLine size={13} /> Edit Attendance
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          );
+        })()}
 
         {/* ══ TAB: TESTS ══ */}
         {activeTab === 'tests' && (

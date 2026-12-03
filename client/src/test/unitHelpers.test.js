@@ -3,7 +3,8 @@ import {
   ATTENDANCE_STATUSES,
   normalizeAttendanceStatus,
   getNextAttendanceStatus,
-  calculateAttendanceStats
+  calculateAttendanceStats,
+  extractAbsenteesFromSessions
 } from '../utils/attendanceUtils';
 import { normalizeClassName, groupClassOptions } from '../api/classService';
 import {
@@ -53,6 +54,57 @@ describe('attendanceUtils', () => {
     expect(mixed.totalCounted).toBe(4);
     expect(mixed.percentage).toBe(75);
     expect(mixed.displayPercentage).toBe('75%');
+  });
+
+  it('extractAbsenteesFromSessions extracts absent/leave students with filters and natural roll sort', () => {
+    const sessions = [
+      {
+        id: 'ses-1',
+        date: '2026-12-03',
+        stream: 'Science',
+        year: '1st PU',
+        class: 'FTB - 1',
+        attendance_records: [
+          {
+            id: 'rec-1',
+            student_id: 'stu-10',
+            status: 'Absent',
+            remarks: 'Fever',
+            students: { id: 'stu-10', name: 'Zoya Khan', roll_number: '10', parent_phone: '9876543210' },
+          },
+          {
+            id: 'rec-2',
+            student_id: 'stu-2',
+            is_absent: true,
+            students: { id: 'stu-2', name: 'Aarav Patel', roll_number: '2', parent_phone: '9123456789' },
+          },
+          {
+            id: 'rec-3',
+            student_id: 'stu-3',
+            status: 'Leave',
+            remarks: 'Family function',
+            students: { id: 'stu-3', name: 'Meera Nair', roll_number: '3', parent_phone: '9988776655' },
+          },
+          {
+            id: 'rec-4',
+            student_id: 'stu-4',
+            status: 'Present',
+            students: { id: 'stu-4', name: 'Rohan Das', roll_number: '4' },
+          },
+        ],
+      },
+    ];
+
+    const absentOnly = extractAbsenteesFromSessions(sessions, { date: '2026-12-03', statusFilter: 'Absent' });
+    expect(absentOnly.map(r => r.rollNumber)).toEqual(['2', '10']);
+    expect(absentOnly[0].studentName).toBe('Aarav Patel');
+
+    const absentAndLeave = extractAbsenteesFromSessions(sessions, { date: '2026-12-03', statusFilter: 'Absent_Leave' });
+    expect(absentAndLeave.map(r => r.studentName)).toEqual(['Aarav Patel', 'Meera Nair', 'Zoya Khan']);
+
+    const searched = extractAbsenteesFromSessions(sessions, { date: '2026-12-03', statusFilter: 'Absent_Leave', search: 'meera' });
+    expect(searched).toHaveLength(1);
+    expect(searched[0].status).toBe('Leave');
   });
 });
 
